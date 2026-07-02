@@ -24,7 +24,10 @@ console.log("Pool Config:", poolConfig);
 
 const pool = new Pool({
   ...poolConfig,
-  max: 20,// max simultaneous clients
+  ssl: config.db.connectionString
+    ? { rejectUnauthorized: false }
+    : false,
+  max: 20,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,
 });
