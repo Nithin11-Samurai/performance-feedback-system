@@ -1,7 +1,7 @@
 import { api } from './api';
 
-export async function listNotes(employeeId) {
-  const { data } = await api.get(`/notes/${employeeId}`);
+export async function listNotes(employeeId, filters = {}) {
+  const { data } = await api.get(`/notes/${employeeId}`, { params: filters });
   return data.data.notes;
 }
 

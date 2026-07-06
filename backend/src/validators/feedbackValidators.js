@@ -14,6 +14,8 @@ const selfFeedbackValidator = [
   body('strengths').optional({ nullable: true }).trim().isLength({ max: 5000 }),
   body('improvementAreas').optional({ nullable: true }).trim().isLength({ max: 5000 }),
   body('comments').optional({ nullable: true }).trim().isLength({ max: 5000 }),
+  body('achievements').optional({ nullable: true }).trim().isLength({ max: 5000 }),
+  body('goals').optional({ nullable: true }).trim().isLength({ max: 5000 }),
 ];
 
 // Manager & peer feedback: includes a 1-5 rating.
@@ -23,6 +25,8 @@ const ratedFeedbackValidator = [
   body('strengths').optional({ nullable: true }).trim().isLength({ max: 5000 }),
   body('improvementAreas').optional({ nullable: true }).trim().isLength({ max: 5000 }),
   body('comments').optional({ nullable: true }).trim().isLength({ max: 5000 }),
+  body('achievements').optional({ nullable: true }).trim().isLength({ max: 5000 }),
+  body('goals').optional({ nullable: true }).trim().isLength({ max: 5000 }),
 ];
 
 const feedbackIdParamValidator = [param('feedbackId').isUUID().withMessage('feedbackId must be a valid UUID')];

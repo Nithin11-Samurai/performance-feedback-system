@@ -12,7 +12,7 @@ const userModel = require('../models/userModel');
 const userService = require('./userService');
 const notificationService = require('./notificationService');
 const AppError = require('../utils/AppError');
-const { ROLES } = require('../config/constants');
+const { ROLES, isAdminTier } = require('../config/constants');
 const { UPLOAD_ROOT } = require('../middleware/upload');
 
 async function assertTargetExists(userId) {
@@ -23,7 +23,7 @@ async function assertTargetExists(userId) {
 
 function assertCanEdit(requesterUser, targetUserId) {
   const isSelf = requesterUser.id === targetUserId;
-  const isAdmin = requesterUser.role === ROLES.ADMIN;
+  const isAdmin = isAdminTier(requesterUser.role);
   if (!isSelf && !isAdmin) {
     throw AppError.forbidden('Only the employee themself or HR can manage this certification');
   }
@@ -62,6 +62,7 @@ async function createCertification(requesterUser, targetUserId, payload, file) {
     issueDate: payload.issueDate,
     expiryDate: payload.expiryDate,
     credentialId: payload.credentialId,
+    credentialUrl: payload.credentialUrl,
     filePath: file ? file.filename : null,
     fileOriginalName: file ? file.originalname : null,
   });
@@ -95,6 +96,7 @@ async function updateCertification(requesterUser, targetUserId, certId, payload,
   if (payload.issueDate !== undefined) fields.issue_date = payload.issueDate;
   if (payload.expiryDate !== undefined) fields.expiry_date = payload.expiryDate;
   if (payload.credentialId !== undefined) fields.credential_id = payload.credentialId;
+  if (payload.credentialUrl !== undefined) fields.credential_url = payload.credentialUrl;
 
   // Replacing the file: delete the old one after the DB write succeeds.
   let oldFilePath = null;

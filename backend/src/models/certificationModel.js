@@ -23,21 +23,35 @@ async function create({
   issueDate,
   expiryDate,
   credentialId,
+  credentialUrl,
   filePath,
   fileOriginalName,
 }) {
   const result = await query(
     `INSERT INTO certifications
-      (user_id, name, issuing_organization, issue_date, expiry_date, credential_id, file_path, file_original_name)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      (user_id, name, issuing_organization, issue_date, expiry_date, credential_id, credential_url, file_path, file_original_name)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      RETURNING *`,
-    [userId, name, issuingOrganization || null, issueDate || null, expiryDate || null, credentialId || null, filePath || null, fileOriginalName || null]
+    [
+      userId,
+      name,
+      issuingOrganization || null,
+      issueDate || null,
+      expiryDate || null,
+      credentialId || null,
+      credentialUrl || null,
+      filePath || null,
+      fileOriginalName || null,
+    ]
   );
   return result.rows[0];
 }
 
 async function update(id, fields) {
-  const allowed = ['name', 'issuing_organization', 'issue_date', 'expiry_date', 'credential_id', 'file_path', 'file_original_name'];
+  const allowed = [
+    'name', 'issuing_organization', 'issue_date', 'expiry_date', 'credential_id', 'credential_url',
+    'file_path', 'file_original_name',
+  ];
   const setClauses = [];
   const values = [];
   let idx = 1;

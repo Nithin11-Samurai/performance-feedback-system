@@ -12,6 +12,8 @@ export default function FeedbackForm({ kind = 'rated', existing, onSaveDraft, on
   const [rating, setRating] = useState(existing?.rating || 0);
   const [strengths, setStrengths] = useState(existing?.strengths || '');
   const [improvementAreas, setImprovementAreas] = useState(existing?.improvement_areas || '');
+  const [achievements, setAchievements] = useState(existing?.achievements || '');
+  const [goals, setGoals] = useState(existing?.goals || '');
   const [comments, setComments] = useState(existing?.comments || '');
   const [saving, setSaving] = useState(false);
   const [locking, setLocking] = useState(false);
@@ -20,7 +22,14 @@ export default function FeedbackForm({ kind = 'rated', existing, onSaveDraft, on
     e.preventDefault();
     setSaving(true);
     try {
-      await onSaveDraft({ rating: kind === 'rated' ? rating : undefined, strengths, improvementAreas, comments });
+      await onSaveDraft({
+        rating: kind === 'rated' ? rating : undefined,
+        strengths,
+        improvementAreas,
+        achievements,
+        goals,
+        comments,
+      });
     } finally {
       setSaving(false);
     }
@@ -43,11 +52,13 @@ export default function FeedbackForm({ kind = 'rated', existing, onSaveDraft, on
         </div>
         {kind === 'rated' && existing.rating && (
           <p>
-            Rating: <strong>{existing.rating}/5</strong>
+            Overall rating: <strong>{existing.rating}/5</strong>
           </p>
         )}
         {existing.strengths && <p>Strengths: {existing.strengths}</p>}
         {existing.improvement_areas && <p>Areas for improvement: {existing.improvement_areas}</p>}
+        {existing.achievements && <p>Achievements: {existing.achievements}</p>}
+        {existing.goals && <p>Goals: {existing.goals}</p>}
         {existing.comments && <p>Comments: {existing.comments}</p>}
       </div>
     );
@@ -57,7 +68,7 @@ export default function FeedbackForm({ kind = 'rated', existing, onSaveDraft, on
     <form onSubmit={handleSaveDraft} className="space-y-3">
       {kind === 'rated' && (
         <div>
-          <label className="label">Rating</label>
+          <label className="label">Overall rating</label>
           <div className="flex gap-1">
             {[1, 2, 3, 4, 5].map((n) => (
               <button
@@ -84,6 +95,26 @@ export default function FeedbackForm({ kind = 'rated', existing, onSaveDraft, on
           rows={2}
           value={improvementAreas}
           onChange={(e) => setImprovementAreas(e.target.value)}
+        />
+      </div>
+      <div>
+        <label className="label">Achievements</label>
+        <textarea
+          className="input"
+          rows={2}
+          placeholder="Notable wins this cycle…"
+          value={achievements}
+          onChange={(e) => setAchievements(e.target.value)}
+        />
+      </div>
+      <div>
+        <label className="label">Goals</label>
+        <textarea
+          className="input"
+          rows={2}
+          placeholder="Goals for the next cycle…"
+          value={goals}
+          onChange={(e) => setGoals(e.target.value)}
         />
       </div>
       <div>

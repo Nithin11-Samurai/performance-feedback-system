@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { roleLabel } from '../utils/roles';
 import ThemeToggle from './ThemeToggle';
 import NotificationBell from './NotificationBell';
+import GlobalSearchBar from './GlobalSearchBar';
 
 export default function Topbar({ title, onOpenMenu }) {
   const { user, logout } = useAuth();
@@ -39,6 +40,7 @@ export default function Topbar({ title, onOpenMenu }) {
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2">
+        <GlobalSearchBar />
         <ThemeToggle />
         <NotificationBell />
 
@@ -47,10 +49,22 @@ export default function Topbar({ title, onOpenMenu }) {
             onClick={() => setMenuOpen((o) => !o)}
             className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-primary-50 dark:hover:bg-primary-900/40"
           >
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-100 text-sm font-semibold text-primary-800 dark:bg-primary-900 dark:text-primary-100">
-              {user?.first_name?.[0]}
-              {user?.last_name?.[0]}
-            </div>
+            {user?.avatar_url ? (
+              <img
+                src={
+                  user.avatar_url.startsWith('http')
+                    ? user.avatar_url
+                    : `${(import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api$/, '')}${user.avatar_url}`
+                }
+                alt=""
+                className="h-8 w-8 rounded-full object-cover"
+              />
+            ) : (
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-100 text-sm font-semibold text-primary-800 dark:bg-primary-900 dark:text-primary-100">
+                {user?.first_name?.[0]}
+                {user?.last_name?.[0]}
+              </div>
+            )}
             <div className="hidden text-left sm:block">
               <p className="text-sm font-medium leading-tight">
                 {user?.first_name} {user?.last_name}

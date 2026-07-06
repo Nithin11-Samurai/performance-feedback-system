@@ -1,0 +1,53 @@
+/**
+ * User & profile management routes.
+ * Fine-grained "who can do what" is enforced inside userService, since it
+ * depends on relationships (is this user my direct report?) that a simple
+ * role check can't express. Route-level `authorize()` only blocks the
+ * clearly-impossible cases (e.g. a plain employee hitting admin actions).
+ */
+const express = require('express');
+const router = express.Router();
+
+const userController = require('../controllers/userController');
+const { authenticate, authorize } = require('../middleware/auth');
+const validate = require('../middleware/validate');
+const { listUsersValidator, userIdParamValidator, updateUserValidator } = require('../validators/userValidators');
+const { ROLES } = require('../config/constants');
+
+router.use(authenticate);
+
+// --- Fixed-path routes must come before '/:userId' to avoid being shadowed ---
+
+// Admin: full directory. Manager: their own direct reports.
+router.get('/', listUsersValidator, validate, userController.listUsers);
+
+// Dropdown helper for admin forms (assign department, filters, etc).
+router.get('/meta/departments', authorize(ROLES.ADMIN, ROLES.MANAGER), userController.listDepartments);
+
+router.get('/me/direct-reports', userController.getMyDirectReports);
+
+// --- Parameterized routes ---
+
+router.get('/:userId/direct-reports', userIdParamValidator, validate, userController.getDirectReportsOf);
+
+router.get('/:userId', userIdParamValidator, validate, userController.getUser);
+
+router.patch('/:userId', updateUserValidator, validate, userController.updateUser);
+
+router.patch(
+  '/:userId/deactivate',
+  authorize(ROLES.ADMIN),
+  userIdParamValidator,
+  validate,
+  userController.deactivateUser
+);
+
+router.patch(
+  '/:userId/reactivate',
+  authorize(ROLES.ADMIN),
+  userIdParamValidator,
+  validate,
+  userController.reactivateUser
+);
+
+module.exports = router;

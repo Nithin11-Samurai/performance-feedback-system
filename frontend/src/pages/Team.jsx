@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Users, Sparkles, Award, AlertCircle } from 'lucide-react';
 import { usePageTitle } from '../context/PageTitleContext';
 import { useAuth } from '../context/AuthContext';
@@ -15,6 +16,8 @@ import Badge from '../components/Badge';
 export default function Team() {
   usePageTitle('My Team');
   const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -50,6 +53,17 @@ export default function Team() {
       setFeedback(fb);
     }
   }
+
+  // Bug fix: opening a direct report from the global search bar previously
+  // landed here without ever opening their detail view.
+  useEffect(() => {
+    const openId = location.state?.openEmployeeId;
+    if (!openId || reports.length === 0) return;
+    const match = reports.find((r) => r.id === openId);
+    if (match) selectReport(match);
+    navigate(location.pathname, { replace: true, state: {} });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.state, reports]);
 
   useEffect(() => {
     if (selected && cycleId) {

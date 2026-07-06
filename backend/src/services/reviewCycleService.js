@@ -9,7 +9,7 @@ const feedbackModel = require('../models/feedbackModel');
 const userModel = require('../models/userModel');
 const notificationService = require('./notificationService');
 const AppError = require('../utils/AppError');
-const { REVIEW_CYCLE_STATUS } = require('../config/constants');
+const { REVIEW_CYCLE_STATUS, FEEDBACK_TYPE, ASSIGNABLE_REVIEWER_TYPES } = require('../config/constants');
 
 const VALID_TRANSITIONS = {
   [REVIEW_CYCLE_STATUS.DRAFT]: [REVIEW_CYCLE_STATUS.ACTIVE],
@@ -60,6 +60,11 @@ async function updateCycle(cycleId, payload) {
   if (fields.status === REVIEW_CYCLE_STATUS.ACTIVE) {
     notifyCycleActivated(updated).catch(() => {});
   }
+  // Feature 2: "Review cycle completed" — notify everyone who
+  // participated once HR closes the cycle.
+  if (fields.status === REVIEW_CYCLE_STATUS.CLOSED) {
+    notifyCycleClosed(updated).catch(() => {});
+  }
 
   return updated;
 }
@@ -79,6 +84,37 @@ async function notifyCycleActivated(cycle) {
         link: `/reviews/${cycle.id}`,
         email: u.email,
         recipientName: u.first_name,
+        fields: { 'Review Type': 'Review cycle opened', 'Due Date': new Date(cycle.end_date).toLocaleDateString() },
+      })
+    )
+  );
+}
+
+async function notifyCycleClosed(cycle) {
+  // Notify everyone who actually has at least one feedback row in this
+  // cycle (subject or reviewer), not the whole company — more targeted
+  // than the activation broadcast.
+  const { query } = require('../config/db');
+  const result = await query(
+    `SELECT DISTINCT u.id, u.email, u.first_name
+     FROM users u
+     WHERE u.id IN (
+       SELECT subject_id FROM feedback WHERE review_cycle_id = $1
+       UNION
+       SELECT reviewer_id FROM feedback WHERE review_cycle_id = $1
+     ) AND u.is_active = TRUE`,
+    [cycle.id]
+  );
+  await Promise.all(
+    result.rows.map((u) =>
+      notificationService.notifyUser({
+        userId: u.id,
+        type: 'cycle_closing_soon',
+        title: `Review cycle "${cycle.name}" has closed`,
+        message: `The "${cycle.name}" review cycle is now closed. No further feedback can be submitted for it.`,
+        link: `/reviews/${cycle.id}`,
+        email: u.email,
+        recipientName: u.first_name,
       })
     )
   );
@@ -94,32 +130,38 @@ async function deleteCycle(cycleId) {
 
 // --- Peer assignments ---
 
-async function assignPeerReviewer(adminUser, cycleId, subjectId, reviewerId) {
+async function assignPeerReviewer(adminUser, cycleId, subjectId, reviewerId, reviewerType = FEEDBACK_TYPE.PEER) {
   await getCycle(cycleId); // ensures cycle exists
   const subject = await userModel.findById(subjectId);
   const reviewer = await userModel.findById(reviewerId);
   if (!subject) throw AppError.notFound('Subject (employee being reviewed) not found');
   if (!reviewer) throw AppError.notFound('Reviewer not found');
 
-  const alreadyAssigned = await peerAssignmentModel.exists(cycleId, subjectId, reviewerId);
+  if (!ASSIGNABLE_REVIEWER_TYPES.includes(reviewerType)) {
+    throw AppError.badRequest(`reviewerType must be one of: ${ASSIGNABLE_REVIEWER_TYPES.join(', ')}`);
+  }
+
+  const alreadyAssigned = await peerAssignmentModel.exists(cycleId, subjectId, reviewerId, reviewerType);
   if (alreadyAssigned) {
-    throw AppError.conflict('This reviewer is already assigned to review this employee for this cycle');
+    throw AppError.conflict('This reviewer is already assigned this reviewer type for this employee and cycle');
   }
 
   const assignment = await peerAssignmentModel.create({
     reviewCycleId: cycleId,
     subjectId,
     reviewerId,
+    reviewerType,
     assignedBy: adminUser.id,
   });
 
+  const typeLabel = reviewerType.replace(/_/g, ' ');
   notificationService
     .notifyUser({
       userId: reviewerId,
       type: 'review_assigned',
-      title: 'You have been asked to give peer feedback',
-      message: `You've been assigned to provide 360° feedback for ${subject.first_name} ${subject.last_name}.`,
-      link: `/reviews/${cycleId}/peer/${subjectId}`,
+      title: `You have been asked to give ${typeLabel} feedback`,
+      message: `You've been assigned as a ${typeLabel} reviewer for ${subject.first_name} ${subject.last_name}.`,
+      link: `/reviews/${cycleId}/${reviewerType}/${subjectId}`,
       email: reviewer.email,
       recipientName: reviewer.first_name,
     })
@@ -136,6 +178,13 @@ async function listAssignmentsForCycle(cycleId) {
 async function listMyAssignments(reviewerId, cycleId) {
   await getCycle(cycleId);
   return peerAssignmentModel.listAssignmentsForReviewer(cycleId, reviewerId);
+}
+
+// Powers the Reviewers tab on the Employee Detail page: every named
+// (non-anonymous) reviewer assigned to a specific employee in a cycle.
+async function listAssignmentsForSubject(cycleId, subjectId) {
+  await getCycle(cycleId);
+  return peerAssignmentModel.listAssignmentsForSubject(cycleId, subjectId);
 }
 
 async function removeAssignment(assignmentId) {
@@ -157,6 +206,7 @@ module.exports = {
   assignPeerReviewer,
   listAssignmentsForCycle,
   listMyAssignments,
+  listAssignmentsForSubject,
   removeAssignment,
   getCompletionSummary,
 };

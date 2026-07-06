@@ -17,14 +17,19 @@ const {
   loginValidator,
   refreshValidator,
   changePasswordValidator,
+  forgotPasswordValidator,
+  resetPasswordValidator,
+  forgotPasswordOtpValidator,
+  verifyResetOtpValidator,
+  resetPasswordOtpValidator,
 } = require('../validators/authValidators');
-const { ROLES } = require('../config/constants');
+const { ROLES, ADMIN_TIER_ROLES } = require('../config/constants');
 
 // Admin/HR only: provision a new employee/manager/admin account.
 router.post(
   '/register',
   authenticate,
-  authorize(ROLES.ADMIN),
+  authorize(...ADMIN_TIER_ROLES),
   registerValidator,
   validate,
   authController.register
@@ -41,5 +46,13 @@ router.post(
   validate,
   authController.changePassword
 );
+
+router.post('/forgot-password', forgotPasswordValidator, validate, authController.forgotPassword);
+router.post('/reset-password', resetPasswordValidator, validate, authController.resetPassword);
+
+// Item 5: OTP-based alternative
+router.post('/forgot-password-otp', forgotPasswordOtpValidator, validate, authController.forgotPasswordOtp);
+router.post('/verify-reset-otp', verifyResetOtpValidator, validate, authController.verifyResetOtp);
+router.post('/reset-password-otp', resetPasswordOtpValidator, validate, authController.resetPasswordOtp);
 
 module.exports = router;

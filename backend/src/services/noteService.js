@@ -2,7 +2,7 @@
  * One-on-one notes service ("Internal Notes").
  *
  * IMPORTANT: this data is Admin/HR-only, full stop — never the employee,
- * never their manager. Route-level `authorize(ROLES.ADMIN)` already blocks
+ * never their manager. Route-level `authorize(...ADMIN_TIER_ROLES)` already blocks
  * everyone else, but we re-check the role here too (defense in depth) so
  * that if this service is ever called from a new route someone adds later
  * without remembering the access rule, it still fails closed.
@@ -12,11 +12,11 @@ const path = require('path');
 const noteModel = require('../models/noteModel');
 const userModel = require('../models/userModel');
 const AppError = require('../utils/AppError');
-const { ROLES } = require('../config/constants');
+const { ROLES, isAdminTier } = require('../config/constants');
 const { UPLOAD_ROOT } = require('../middleware/upload');
 
 function assertIsAdmin(requesterUser) {
-  if (requesterUser.role !== ROLES.ADMIN) {
+  if (!isAdminTier(requesterUser.role)) {
     throw AppError.forbidden('1:1 meeting notes are restricted to HR/Admin only');
   }
 }
@@ -34,11 +34,11 @@ async function safeDeleteFile(fileName) {
   }
 }
 
-async function listNotes(requesterUser, employeeId) {
+async function listNotes(requesterUser, employeeId, filters = {}) {
   assertIsAdmin(requesterUser);
   const employee = await userModel.findById(employeeId);
   if (!employee) throw AppError.notFound('Employee not found');
-  return noteModel.listByEmployee(employeeId);
+  return noteModel.listByEmployee(employeeId, filters);
 }
 
 async function createNote(requesterUser, employeeId, payload, file) {
@@ -52,6 +52,9 @@ async function createNote(requesterUser, employeeId, payload, file) {
     meetingDate: payload.meetingDate,
     title: payload.title,
     noteText: payload.noteText,
+    discussion: payload.discussion,
+    actionItems: payload.actionItems,
+    followUpDate: payload.followUpDate || null,
     filePath: file ? file.filename : null,
     fileOriginalName: file ? file.originalname : null,
   });
@@ -66,6 +69,9 @@ async function updateNote(requesterUser, noteId, payload, file) {
   if (payload.meetingDate !== undefined) fields.meeting_date = payload.meetingDate;
   if (payload.title !== undefined) fields.title = payload.title;
   if (payload.noteText !== undefined) fields.note_text = payload.noteText;
+  if (payload.discussion !== undefined) fields.discussion = payload.discussion;
+  if (payload.actionItems !== undefined) fields.action_items = payload.actionItems;
+  if (payload.followUpDate !== undefined) fields.follow_up_date = payload.followUpDate || null;
 
   let oldFilePath = null;
   if (file) {

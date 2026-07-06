@@ -46,12 +46,18 @@ async function generatePerformanceSummary({ employee, cycle, feedbackEntries, sk
   try {
     const response = await anthropic.messages.create({
       model: config.claude.model,
-      max_tokens: 1200,
+      max_tokens: 1800,
       system:
         'You are an HR performance-review assistant. You write concise, balanced, evidence-based summaries ' +
         'for HR and managers preparing for a performance conversation. Ground every statement in the feedback ' +
         'provided — do not invent specifics that were not mentioned. Be constructive and professional. ' +
-        'Never fabricate ratings, dates, or names beyond what is given.',
+        'Never fabricate ratings, dates, or names beyond what is given. When asked for promotion readiness or ' +
+        'training recommendations, treat these as observations to support a human decision-maker, not a ' +
+        'final verdict — explicitly flag when the available feedback is too thin to support a confident ' +
+        'recommendation, rather than overstating certainty. When writing the section addressed directly to the ' +
+        'employee, be genuinely warm and human — celebrate real wins specifically and by name, and frame any ' +
+        'growth areas as achievable next steps rather than shortcomings, without ever being saccharine or ' +
+        'downplaying real, substantive feedback.',
       messages: [{ role: 'user', content: prompt }],
     });
 
@@ -81,6 +87,8 @@ function buildPrompt({ employee, cycle, feedbackEntries, skills, certifications 
     if (f.rating) lines.push(`Rating: ${f.rating}/5`);
     if (f.strengths) lines.push(`Strengths noted: ${f.strengths}`);
     if (f.improvement_areas) lines.push(`Areas for improvement noted: ${f.improvement_areas}`);
+    if (f.achievements) lines.push(`Achievements noted: ${f.achievements}`);
+    if (f.goals) lines.push(`Goals noted: ${f.goals}`);
     if (f.comments) lines.push(`Comments: ${f.comments}`);
     return lines.join('\n');
   };
@@ -121,9 +129,28 @@ function buildPrompt({ employee, cycle, feedbackEntries, skills, certifications 
     '\n\nBased ONLY on the information above, write a performance summary for HR with these sections:\n' +
       '1. Overall Assessment (2-3 sentences)\n' +
       '2. Key Strengths (bullet points, cite whether self/manager/peer noted it)\n' +
-      '3. Areas for Growth (bullet points)\n' +
+      '3. Areas for Growth / Weaknesses (bullet points)\n' +
       '4. Notable Patterns or Discrepancies (e.g. self-rating vs manager/peer rating gaps, consistent themes)\n' +
-      'Keep it under 350 words. Do not include any information not present above.'
+      '5. Promotion Readiness (one short paragraph — state clearly if there is insufficient evidence either way; ' +
+      'never recommend a promotion based on a single data point)\n' +
+      '6. Suggested Training or Development Areas (bullet points, tied directly to the growth areas above)\n' +
+      '7. Overall Sentiment (one line: characterize whether the feedback collectively reads as positive, mixed, ' +
+      'or concerning, and briefly say why)\n' +
+      `8. A Note for ${employee.first_name} (Item 13 — written directly to ${employee.first_name}, second person, ` +
+      'separate from the HR-facing sections above):\n' +
+      `   - If the feedback is predominantly positive/strong, open by congratulating ${employee.first_name} by ` +
+      'name and specifically naming what they should feel proud of, grounded in the actual feedback above.\n' +
+      '   - If there are specific tool/skill gaps mentioned (e.g. a named Salesforce or Conga product/feature), ' +
+      'suggest concrete next steps: point them to Salesforce Trailhead (trailhead.salesforce.com) for ' +
+      'Salesforce-related gaps, or Conga University / Conga\'s official documentation for Conga-related gaps. ' +
+      'Only reference these two resources for that purpose, and only when the gap is specifically about a ' +
+      'Salesforce or Conga tool named in the feedback — do not invent a specific course URL or claim a specific ' +
+      'course exists; point to the platform generally (e.g. "search Trailhead for Apex fundamentals modules").\n' +
+      '   - Whether the feedback is strong or mixed, keep this note warm, encouraging, and forward-looking — ' +
+      'never harsh, discouraging, or purely critical. Frame growth areas as an opportunity, not a deficiency.\n' +
+      '   - 3-5 sentences. This is the one section meant to be shown directly to the employee, so write it that way.\n' +
+      'Keep the total response under 550 words. Do not include any information not present above. If a section ' +
+      'has no supporting evidence, say so explicitly rather than inventing content.'
   );
 
   return sections.join('\n');

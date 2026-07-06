@@ -1,128 +1,73 @@
 import { useEffect, useState } from 'react';
-import { Plus, Play, Lock, Trash2, UserPlus, AlertCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Plus, Play, Lock, Trash2, AlertCircle, Users2, FileDown, FileSpreadsheet } from 'lucide-react';
 import { usePageTitle } from '../context/PageTitleContext';
 import { useToast } from '../context/ToastContext';
 import * as reviewService from '../services/reviewService';
+import * as exportService from '../services/exportService';
 import Modal from '../components/Modal';
 import ConfirmDialog from '../components/ConfirmDialog';
 import Badge from '../components/Badge';
-import EmployeePicker from '../components/EmployeePicker';
+import CycleTimeline from '../components/CycleTimeline';
+import ProgressBar from '../components/ProgressBar';
+import RadialProgress from '../components/RadialProgress';
+import Skeleton from '../components/Skeleton';
 
 const STATUS_TONE = { draft: 'neutral', active: 'success', closed: 'danger' };
 const NEXT_STATUS = { draft: 'active', active: 'closed', closed: null };
 const NEXT_LABEL = { draft: 'Activate', active: 'Close', closed: null };
-
-function PeerAssignmentPanel({ cycle }) {
-  const { showToast } = useToast();
-  const [assignments, setAssignments] = useState([]);
-  const [subject, setSubject] = useState(null);
-  const [reviewer, setReviewer] = useState(null);
-  const [loading, setLoading] = useState(true);
-
-  async function load() {
-    setLoading(true);
-    try {
-      const data = await reviewService.listAssignmentsForCycle(cycle.id);
-      setAssignments(data);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cycle.id]);
-
-  async function handleAssign() {
-    if (!subject || !reviewer) return;
-    try {
-      await reviewService.assignPeerReviewer(cycle.id, subject.id, reviewer.id);
-      showToast('Peer reviewer assigned');
-      setSubject(null);
-      setReviewer(null);
-      load();
-    } catch (err) {
-      showToast(err.response?.data?.message || 'Failed to assign reviewer.', 'error');
-    }
-  }
-
-  async function handleRemove(id) {
-    try {
-      await reviewService.removeAssignment(id);
-      setAssignments((prev) => prev.filter((a) => a.id !== id));
-    } catch (err) {
-      showToast(err.response?.data?.message || 'Failed to remove assignment.', 'error');
-    }
-  }
-
-  return (
-    <div className="card card-reviews">
-      <h4 className="mb-3 font-display text-sm font-semibold">360° peer assignments</h4>
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto]">
-        <div>
-          <label className="label">Employee being reviewed</label>
-          <EmployeePicker onSelect={setSubject} placeholder="Search employee…" />
-          {subject && <p className="mt-1 text-xs text-primary-700 dark:text-primary-300">{subject.first_name} {subject.last_name}</p>}
-        </div>
-        <div>
-          <label className="label">Peer reviewer</label>
-          <EmployeePicker onSelect={setReviewer} placeholder="Search reviewer…" excludeIds={subject ? [subject.id] : []} />
-          {reviewer && <p className="mt-1 text-xs text-primary-700 dark:text-primary-300">{reviewer.first_name} {reviewer.last_name}</p>}
-        </div>
-        <button className="btn-primary self-end" onClick={handleAssign} disabled={!subject || !reviewer}>
-          <UserPlus size={15} /> Assign
-        </button>
-      </div>
-
-      {loading ? (
-        <p className="text-sm text-ink-light/50 dark:text-ink-dark/50">Loading…</p>
-      ) : assignments.length === 0 ? (
-        <p className="text-sm text-ink-light/50 dark:text-ink-dark/50">No peer assignments yet for this cycle.</p>
-      ) : (
-        <ul className="space-y-2">
-          {assignments.map((a) => (
-            <li key={a.id} className="flex items-center justify-between rounded-md bg-primary-50/50 px-3 py-2 text-sm dark:bg-primary-900/20">
-              <span>
-                <strong>{a.reviewer_first_name} {a.reviewer_last_name}</strong> reviews{' '}
-                <strong>{a.subject_first_name} {a.subject_last_name}</strong>
-              </span>
-              <button onClick={() => handleRemove(a.id)} className="text-ink-light/40 hover:text-danger dark:text-ink-dark/40">
-                <Trash2 size={14} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
+const TYPE_COLORS = { self: '#f472b6', manager: '#d63384', peer: '#b5175f' };
 
 function CompletionSummary({ cycle }) {
-  const [summary, setSummary] = useState([]);
+  const [summary, setSummary] = useState(null);
 
   useEffect(() => {
+    setSummary(null);
     reviewService.getCompletionSummary(cycle.id).then(setSummary).catch(() => setSummary([]));
   }, [cycle.id]);
+
+  if (summary === null) {
+    return (
+      <div className="card card-reviews">
+        <Skeleton className="h-40 w-full" />
+      </div>
+    );
+  }
 
   const byType = { self: { submitted: 0, pending: 0 }, manager: { submitted: 0, pending: 0 }, peer: { submitted: 0, pending: 0 } };
   summary.forEach((row) => {
     if (byType[row.type]) byType[row.type][row.status] = row.count;
   });
 
+  const totalSubmitted = Object.values(byType).reduce((sum, c) => sum + c.submitted, 0);
+  const totalAll = Object.values(byType).reduce((sum, c) => sum + c.submitted + c.pending, 0);
+  const overallPct = totalAll > 0 ? Math.round((totalSubmitted / totalAll) * 100) : 0;
+
   return (
     <div className="card card-reviews">
-      <h4 className="mb-3 font-display text-sm font-semibold">Completion summary</h4>
-      <div className="grid grid-cols-3 gap-3 text-center">
-        {Object.entries(byType).map(([type, counts]) => (
-          <div key={type} className="rounded-md bg-primary-50/50 p-3 dark:bg-primary-900/20">
-            <p className="text-xs uppercase tracking-wide text-ink-light/50 dark:text-ink-dark/50">{type}</p>
-            <p className="data-mono text-lg font-semibold">
-              {counts.submitted}/{counts.submitted + counts.pending}
-            </p>
+      <h4 className="mb-4 font-display text-sm font-semibold">Review completion</h4>
+      {totalAll === 0 ? (
+        <p className="py-6 text-center text-sm text-ink-light/50 dark:text-ink-dark/50">
+          No feedback has been created for this cycle yet.
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-[auto_1fr]">
+          <div className="flex justify-center sm:justify-start">
+            <RadialProgress percent={overallPct} label="Overall" sublabel={`${totalSubmitted} of ${totalAll}`} />
           </div>
-        ))}
-      </div>
+          <div className="flex flex-col justify-center gap-4">
+            {Object.entries(byType).map(([type, counts]) => (
+              <ProgressBar
+                key={type}
+                label={type}
+                submitted={counts.submitted}
+                total={counts.submitted + counts.pending}
+                color={TYPE_COLORS[type]}
+              />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -244,28 +189,46 @@ export default function AdminCycles() {
 
       {selected ? (
         <div className="space-y-4">
-          <div className="card card-reviews flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="font-display text-lg font-semibold">{selected.name}</h3>
-              <Badge tone={STATUS_TONE[selected.status]}>{selected.status}</Badge>
-            </div>
-            <div className="flex gap-2">
-              {NEXT_STATUS[selected.status] && (
-                <button className="btn-primary text-xs" onClick={() => setConfirmTransition(selected)}>
-                  {selected.status === 'draft' ? <Play size={14} /> : <Lock size={14} />}
-                  {NEXT_LABEL[selected.status]}
+          <div className="card card-reviews">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-lg font-semibold">{selected.name}</h3>
+                <Badge tone={STATUS_TONE[selected.status]}>{selected.status}</Badge>
+              </div>
+              <div className="flex gap-2">
+                <button className="btn-secondary text-xs" onClick={() => exportService.exportCyclePdf(selected.id, selected.name)}>
+                  <FileDown size={14} /> PDF
                 </button>
-              )}
-              {selected.status === 'draft' && (
-                <button className="btn-danger text-xs" onClick={() => setConfirmDelete(selected)}>
-                  <Trash2 size={14} /> Delete
+                <button className="btn-secondary text-xs" onClick={() => exportService.exportCycleExcel(selected.id, selected.name)}>
+                  <FileSpreadsheet size={14} /> Excel
                 </button>
-              )}
+                {NEXT_STATUS[selected.status] && (
+                  <button className="btn-primary text-xs" onClick={() => setConfirmTransition(selected)}>
+                    {selected.status === 'draft' ? <Play size={14} /> : <Lock size={14} />}
+                    {NEXT_LABEL[selected.status]}
+                  </button>
+                )}
+                {selected.status === 'draft' && (
+                  <button className="btn-danger text-xs" onClick={() => setConfirmDelete(selected)}>
+                    <Trash2 size={14} /> Delete
+                  </button>
+                )}
+              </div>
             </div>
+            <CycleTimeline cycle={selected} />
           </div>
 
           <CompletionSummary cycle={selected} />
-          <PeerAssignmentPanel cycle={selected} />
+          <div className="card card-reviews flex items-start gap-3 bg-primary-50/40 dark:bg-primary-900/20">
+            <Users2 size={18} className="mt-0.5 flex-shrink-0 text-primary-600" />
+            <p className="text-sm text-ink-light/70 dark:text-ink-dark/70">
+              Looking for 360°/peer reviews or HR approval? Those now live in their own dedicated{' '}
+              <Link to="/peer-insights" className="font-medium text-primary-700 underline dark:text-primary-300">
+                Peer Insights
+              </Link>{' '}
+              section — anonymous, project-based, and decoupled from this review cycle.
+            </p>
+          </div>
         </div>
       ) : (
         <div className="card card-reviews flex items-center justify-center py-16 text-sm text-ink-light/50 dark:text-ink-dark/50">

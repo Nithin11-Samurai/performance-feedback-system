@@ -1,9 +1,10 @@
 const asyncHandler = require('../utils/asyncHandler');
 const noteService = require('../services/noteService');
 
-// GET /api/notes/:employeeId
+// GET /api/notes/:employeeId?search=&startDate=&endDate=
 const listNotes = asyncHandler(async (req, res) => {
-  const notes = await noteService.listNotes(req.user, req.params.employeeId);
+  const { search, startDate, endDate } = req.query;
+  const notes = await noteService.listNotes(req.user, req.params.employeeId, { search, startDate, endDate });
   res.json({ success: true, data: { notes } });
 });
 

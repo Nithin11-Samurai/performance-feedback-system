@@ -76,4 +76,24 @@ function authorizeSelfOrRoles(paramName, ...elevatedRoles) {
   };
 }
 
-module.exports = { authenticate, authorize, authorizeSelfOrRoles };
+/**
+ * Item 10: like `authorize`, but also lets a non-admin-tier user through
+ * if they've been granted an explicit per-user override for this section
+ * (see sectionPermissionService.js). Admin-tier roles always pass, same
+ * as a plain `authorize(...ADMIN_TIER_ROLES)` would.
+ */
+function requireSectionAccess(sectionKey) {
+  return asyncHandler(async (req, res, next) => {
+    if (!req.user) {
+      return next(AppError.unauthorized());
+    }
+    const sectionPermissionService = require('../services/sectionPermissionService');
+    const allowed = await sectionPermissionService.hasSectionAccess(req.user, sectionKey);
+    if (!allowed) {
+      return next(AppError.forbidden('You do not have access to this section'));
+    }
+    next();
+  });
+}
+
+module.exports = { authenticate, authorize, authorizeSelfOrRoles, requireSectionAccess };

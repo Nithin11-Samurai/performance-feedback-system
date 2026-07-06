@@ -19,12 +19,22 @@ export function AuthProvider({ children }) {
     authService
       .fetchMe()
       .then(setUser)
-      .catch(() => setUser(null))
+      .catch((err) => {
+        // Only clear the session on a genuine auth failure. A transient
+        // network error (server briefly restarting, connection drop) should
+        // NOT log the person out or wipe their cached profile data (this
+        // was previously unconditional and could make an avatar/profile
+        // update look like it "reverted" if the request failed to reach
+        // the server for a moment right after an upload).
+        if (err.response?.status === 401) {
+          setUser(null);
+        }
+      })
       .finally(() => setLoading(false));
   }, []);
 
-  const login = useCallback(async (email, password) => {
-    const loggedInUser = await authService.login(email, password);
+  const login = useCallback(async (email, password, rememberMe = true) => {
+    const loggedInUser = await authService.login(email, password, rememberMe);
     setUser(loggedInUser);
     return loggedInUser;
   }, []);

@@ -24,20 +24,44 @@ async function findById(id) {
  * unless already submitted). Submission is a separate explicit action
  * (see markSubmitted) so a reviewer can save partial progress.
  */
-async function upsertDraft({ reviewCycleId, subjectId, reviewerId, type, rating, strengths, improvementAreas, comments }) {
+async function upsertDraft({
+  reviewCycleId,
+  subjectId,
+  reviewerId,
+  type,
+  rating,
+  strengths,
+  improvementAreas,
+  comments,
+  achievements,
+  goals,
+}) {
   const result = await query(
     `INSERT INTO feedback
-      (review_cycle_id, subject_id, reviewer_id, type, rating, strengths, improvement_areas, comments)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      (review_cycle_id, subject_id, reviewer_id, type, rating, strengths, improvement_areas, comments, achievements, goals)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      ON CONFLICT (review_cycle_id, subject_id, reviewer_id, type)
      DO UPDATE SET rating = EXCLUDED.rating,
                    strengths = EXCLUDED.strengths,
                    improvement_areas = EXCLUDED.improvement_areas,
                    comments = EXCLUDED.comments,
+                   achievements = EXCLUDED.achievements,
+                   goals = EXCLUDED.goals,
                    updated_at = NOW()
      WHERE feedback.status = 'pending'
      RETURNING *`,
-    [reviewCycleId, subjectId, reviewerId, type, rating || null, strengths || null, improvementAreas || null, comments || null]
+    [
+      reviewCycleId,
+      subjectId,
+      reviewerId,
+      type,
+      rating || null,
+      strengths || null,
+      improvementAreas || null,
+      comments || null,
+      achievements || null,
+      goals || null,
+    ]
   );
   return result.rows[0] || null; // null means it existed but was already submitted (locked)
 }

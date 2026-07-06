@@ -5,21 +5,22 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Deep teal primary — growth & stability, distinct from generic SaaS blue.
+        // Premium corporate pink — primary brand color.
         primary: {
-          50: '#eefaf7',
-          100: '#d3f0e8',
-          200: '#a7e1d1',
-          300: '#72c9b5',
-          400: '#42aa97',
-          500: '#228a7a',
-          600: '#166f63',
-          700: '#145c54', // base
-          800: '#0f4a44',
-          900: '#0b3b36',
-          950: '#062521',
+          50: '#fdf2f8',
+          100: '#fce7f3', // light pink
+          200: '#fbcfe8',
+          300: '#f9a8d4',
+          400: '#f472b6',
+          500: '#ec4899',
+          600: '#d63384', // base
+          700: '#b5175f', // dark primary
+          800: '#951353',
+          900: '#7a1046',
+          950: '#4a0828',
         },
-        // Warm amber — achievement / certification gold.
+        // Warm amber — achievement / certification gold. Kept distinct from
+        // primary pink so certification cards/badges stay visually separate.
         accent: {
           50: '#fdf6e8',
           100: '#faeac2',
@@ -33,16 +34,16 @@ export default {
           900: '#4a2e02',
         },
         paper: {
-          light: '#f8f6f2',
-          dark: '#0b1614',
+          light: '#fff8fc',
+          dark: '#1a0e16',
         },
         surface: {
           light: '#ffffff',
-          dark: '#12211f',
+          dark: '#241521',
         },
         ink: {
-          light: '#16231f',
-          dark: '#e7ede9',
+          light: '#241221',
+          dark: '#f6e8f1',
         },
         success: '#2f855a',
         warning: '#c9820a',
@@ -54,10 +55,11 @@ export default {
         mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       borderRadius: {
-        card: '10px',
+        card: '16px',
       },
       boxShadow: {
-        card: '0 1px 2px rgba(11, 59, 54, 0.06), 0 4px 12px rgba(11, 59, 54, 0.05)',
+        card: '0 1px 2px rgba(181, 23, 95, 0.06), 0 8px 20px rgba(214, 51, 132, 0.08)',
+        'card-hover': '0 4px 10px rgba(181, 23, 95, 0.10), 0 12px 28px rgba(214, 51, 132, 0.12)',
       },
     },
   },

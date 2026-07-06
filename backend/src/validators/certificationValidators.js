@@ -16,6 +16,7 @@ const createCertificationValidator = [
   body('issueDate').optional({ nullable: true }).isISO8601().withMessage('issueDate must be a valid date'),
   body('expiryDate').optional({ nullable: true }).isISO8601().withMessage('expiryDate must be a valid date'),
   body('credentialId').optional({ nullable: true }).trim(),
+  body('credentialUrl').optional({ nullable: true }).trim().isURL().withMessage('credentialUrl must be a valid URL'),
 ];
 
 const updateCertificationValidator = [
@@ -25,6 +26,7 @@ const updateCertificationValidator = [
   body('issueDate').optional({ nullable: true }).isISO8601().withMessage('issueDate must be a valid date'),
   body('expiryDate').optional({ nullable: true }).isISO8601().withMessage('expiryDate must be a valid date'),
   body('credentialId').optional({ nullable: true }).trim(),
+  body('credentialUrl').optional({ nullable: true }).trim().isURL().withMessage('credentialUrl must be a valid URL'),
 ];
 
 module.exports = {

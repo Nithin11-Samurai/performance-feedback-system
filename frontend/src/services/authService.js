@@ -1,14 +1,14 @@
-import { api, setTokens, clearTokens } from './api';
+import { api, setTokens, clearTokens, getTokens, getActiveStorage } from './api';
 
-export async function login(email, password) {
+export async function login(email, password, rememberMe = true) {
   const { data } = await api.post('/auth/login', { email, password });
-  setTokens(data.data);
-  localStorage.setItem('user', JSON.stringify(data.data.user));
+  setTokens(data.data, rememberMe);
+  getActiveStorage().setItem('user', JSON.stringify(data.data.user));
   return data.data.user;
 }
 
 export async function logout() {
-  const refreshToken = localStorage.getItem('refreshToken');
+  const { refreshToken } = getTokens();
   try {
     await api.post('/auth/logout', { refreshToken });
   } finally {
@@ -18,12 +18,38 @@ export async function logout() {
 
 export async function fetchMe() {
   const { data } = await api.get('/auth/me');
-  localStorage.setItem('user', JSON.stringify(data.data.user));
+  getActiveStorage().setItem('user', JSON.stringify(data.data.user));
   return data.data.user;
 }
 
 export async function changePassword(currentPassword, newPassword) {
   const { data } = await api.post('/auth/change-password', { currentPassword, newPassword });
+  return data;
+}
+
+export async function forgotPassword(email) {
+  const { data } = await api.post('/auth/forgot-password', { email });
+  return data;
+}
+
+export async function resetPassword(token, newPassword) {
+  const { data } = await api.post('/auth/reset-password', { token, newPassword });
+  return data;
+}
+
+// Item 5: OTP-based alternative
+export async function forgotPasswordOtp(email) {
+  const { data } = await api.post('/auth/forgot-password-otp', { email });
+  return data;
+}
+
+export async function verifyResetOtp(email, otp) {
+  const { data } = await api.post('/auth/verify-reset-otp', { email, otp });
+  return data;
+}
+
+export async function resetPasswordOtp(email, otp, newPassword) {
+  const { data } = await api.post('/auth/reset-password-otp', { email, otp, newPassword });
   return data;
 }
 
@@ -34,6 +60,6 @@ export async function registerUser(payload) {
 }
 
 export function getStoredUser() {
-  const raw = localStorage.getItem('user');
+  const raw = getActiveStorage().getItem('user');
   return raw ? JSON.parse(raw) : null;
 }

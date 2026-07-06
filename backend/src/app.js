@@ -22,12 +22,10 @@ const app = express();
 // Security & core middleware
 // ---------------------------------------------------------------------------
 app.use(helmet());
-app.use(
-  cors({
-    origin: config.clientUrl,
-    credentials: true,
-  })
-);
+app.use(cors({
+  origin: true,
+  credentials: true
+}));
 app.use(compression());
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -40,23 +38,29 @@ app.use(
   })
 );
 
-// Global rate limiter — protects auth & API endpoints from brute force/abuse.
-app.use(
-  '/api',
-  rateLimit({
-    windowMs: config.rateLimit.windowMs,
-    max: config.rateLimit.max,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: { success: false, message: 'Too many requests, please try again later.' },
-  })
-);
+// Apply rate limiting only in production
+if (config.env === 'production') {
+  app.use(
+    '/api',
+    rateLimit({
+      windowMs: 15 * 60 * 1000, // 15 minutes
+      max: 1000,                // 1000 requests per IP every 15 minutes
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: {
+        success: false,
+        message: 'Too many requests, please try again later.',
+      },
+    })
+  );
+}
 
 // Static file serving for uploaded certificates (internal notes are NEVER
 // served statically — they're only accessible via the authenticated,
 // role-checked API route so Admin/HR-only visibility can't be bypassed by
 // guessing a file URL).
 app.use('/uploads/certificates', express.static(path.join(__dirname, '../uploads/certificates')));
+app.use('/uploads/avatars', express.static(path.join(__dirname, '../uploads/avatars')));
 
 // ---------------------------------------------------------------------------
 // Health check

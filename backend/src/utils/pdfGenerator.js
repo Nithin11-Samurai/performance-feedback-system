@@ -107,6 +107,8 @@ function generateEmployeePdf(res, report) {
         .text(f.rating ? `  —  Rating: ${f.rating}/5  —  by ${f.reviewer_name}` : `  —  by ${f.reviewer_name}`);
       if (f.strengths) doc.font('Helvetica').fillColor(COLORS.subheading).text(`Strengths: ${f.strengths}`);
       if (f.improvement_areas) doc.text(`Areas for Improvement: ${f.improvement_areas}`);
+      if (f.achievements) doc.text(`Achievements: ${f.achievements}`);
+      if (f.goals) doc.text(`Goals: ${f.goals}`);
       if (f.comments) doc.text(`Comments: ${f.comments}`);
       doc.moveDown(0.5);
     });
@@ -137,4 +139,122 @@ function generateEmployeePdf(res, report) {
   doc.end();
 }
 
-module.exports = { generateEmployeePdf };
+/**
+ * Department Report PDF (Phase 7).
+ */
+function generateDepartmentPdf(res, report) {
+  const { department, headcount, avgRating, employeeRows, generatedAt } = report;
+  const doc = new PDFDocument({ margin: 50, size: 'A4' });
+  doc.pipe(res);
+
+  doc.fillColor(COLORS.heading).fontSize(20).font('Helvetica-Bold').text(`${department} — Department Report`);
+  doc.fontSize(9).fillColor(COLORS.muted).font('Helvetica').text(`Generated ${formatDate(generatedAt)}`);
+  doc.moveTo(50, doc.y + 8).lineTo(545, doc.y + 8).strokeColor(COLORS.rule).stroke();
+
+  drawSectionHeading(doc, 'Summary');
+  drawKeyValueRow(doc, 'Headcount', String(headcount));
+  drawKeyValueRow(doc, 'Average Rating', avgRating != null ? `${avgRating}/5` : 'N/A');
+
+  drawSectionHeading(doc, 'Employees');
+  employeeRows.forEach((e) => {
+    doc
+      .font('Helvetica-Bold')
+      .fillColor(COLORS.subheading)
+      .text(`${e.name} `, { continued: true })
+      .font('Helvetica')
+      .fillColor(COLORS.muted)
+      .text(
+        `— ${e.jobTitle || 'N/A'} · Avg rating: ${e.avgRating != null ? e.avgRating + '/5' : 'N/A'} (${e.reviewCount} ratings)${
+          e.isActive ? '' : ' · Inactive'
+        }`
+      );
+  });
+
+  doc.end();
+}
+
+/**
+ * Review Cycle Report PDF (Phase 7).
+ */
+function generateCyclePdf(res, report) {
+  const { cycle, byType, employeeRows, generatedAt } = report;
+  const doc = new PDFDocument({ margin: 50, size: 'A4' });
+  doc.pipe(res);
+
+  doc.fillColor(COLORS.heading).fontSize(20).font('Helvetica-Bold').text(`${cycle.name} — Review Cycle Report`);
+  doc
+    .fontSize(11)
+    .fillColor(COLORS.muted)
+    .font('Helvetica')
+    .text(`${formatDate(cycle.start_date)} to ${formatDate(cycle.end_date)} · Status: ${cycle.status}`);
+  doc.fontSize(9).text(`Generated ${formatDate(generatedAt)}`);
+  doc.moveTo(50, doc.y + 8).lineTo(545, doc.y + 8).strokeColor(COLORS.rule).stroke();
+
+  drawSectionHeading(doc, 'Completion by Type');
+  Object.entries(byType).forEach(([type, counts]) => {
+    const total = counts.submitted + counts.pending;
+    drawKeyValueRow(doc, type[0].toUpperCase() + type.slice(1), `${counts.submitted}/${total} submitted`);
+  });
+
+  drawSectionHeading(doc, 'Employees Covered This Cycle');
+  if (employeeRows.length === 0) {
+    doc.fillColor(COLORS.muted).text('No employees have feedback recorded in this cycle yet.');
+  } else {
+    employeeRows.forEach((e) => {
+      doc
+        .font('Helvetica-Bold')
+        .fillColor(COLORS.subheading)
+        .text(`${e.name} `, { continued: true })
+        .font('Helvetica')
+        .fillColor(COLORS.muted)
+        .text(
+          `(${e.department || 'N/A'}) — ${e.submittedFeedback}/${e.totalFeedback} submitted, avg rating: ${
+            e.avgRating != null ? e.avgRating + '/5' : 'N/A'
+          }`
+        );
+    });
+  }
+
+  doc.end();
+}
+
+/**
+ * Internal Notes report PDF (Item 6).
+ */
+function generateNotesPdf(res, report) {
+  const { employee, notes, generatedAt } = report;
+  const doc = new PDFDocument({ margin: 50, size: 'A4' });
+  doc.pipe(res);
+
+  doc
+    .fillColor(COLORS.heading)
+    .fontSize(20)
+    .font('Helvetica-Bold')
+    .text(`${employee.first_name} ${employee.last_name} — Internal Notes`);
+  doc
+    .fontSize(11)
+    .fillColor(COLORS.muted)
+    .font('Helvetica')
+    .text(`${employee.job_title || 'N/A'} · ${employee.department || 'N/A'}`);
+  doc.fontSize(9).text(`Generated ${formatDate(generatedAt)} · Confidential — HR/Admin only`);
+  doc.moveTo(50, doc.y + 8).lineTo(545, doc.y + 8).strokeColor(COLORS.rule).stroke();
+
+  if (notes.length === 0) {
+    doc.moveDown().fillColor(COLORS.muted).text('No internal notes recorded.');
+  }
+
+  notes.forEach((n) => {
+    drawSectionHeading(doc, `${formatDate(n.meeting_date)}${n.title ? ' — ' + n.title : ''}`);
+    doc.font('Helvetica').fillColor(COLORS.muted).fontSize(9).text(`Logged by ${n.uploaded_by_first_name} ${n.uploaded_by_last_name}`);
+    doc.fontSize(10).fillColor(COLORS.subheading);
+    if (n.discussion) doc.text(`Discussion: ${n.discussion}`);
+    if (n.action_items) doc.text(`Action Items: ${n.action_items}`);
+    if (!n.discussion && !n.action_items && n.note_text) doc.text(n.note_text);
+    if (n.follow_up_date) doc.fillColor(COLORS.muted).fontSize(9).text(`Follow-up: ${formatDate(n.follow_up_date)}`);
+    doc.moveDown(0.5);
+  });
+
+  doc.end();
+}
+
+module.exports = { generateEmployeePdf, generateDepartmentPdf, generateCyclePdf, generateNotesPdf };

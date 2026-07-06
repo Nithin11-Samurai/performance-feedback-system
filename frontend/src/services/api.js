@@ -7,38 +7,65 @@
  * their own refresh call.
  */
 import axios from 'axios';
+import { triggerGlobalLoaderShow, triggerGlobalLoaderHide } from '../utils/loaderBridge';
 
-// TEMPORARY - Hardcode the backend URL
-const API_BASE_URL = "https://performance-feedback-system.onrender.com/api";
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
-console.log("API_BASE_URL:", API_BASE_URL);
+const api = axios.create({ baseURL: API_BASE_URL });
 
-const api = axios.create({
-  baseURL: API_BASE_URL,
-});
+/**
+ * "Remember me" support: when checked, tokens persist in localStorage
+ * (survives browser restarts). When unchecked, tokens live in
+ * sessionStorage (cleared when the tab/browser closes). A small flag in
+ * localStorage (not sensitive) records which store is active so every
+ * other function knows where to look without threading the choice
+ * through every call site.
+ */
+function getActiveStorage() {
+  return localStorage.getItem('authStorageMode') === 'session' ? sessionStorage : localStorage;
+}
 
 function getTokens() {
+  const store = getActiveStorage();
   return {
-    accessToken: localStorage.getItem('accessToken'),
-    refreshToken: localStorage.getItem('refreshToken'),
+    accessToken: store.getItem('accessToken'),
+    refreshToken: store.getItem('refreshToken'),
   };
 }
 
-function setTokens({ accessToken, refreshToken }) {
-  if (accessToken) localStorage.setItem('accessToken', accessToken);
-  if (refreshToken) localStorage.setItem('refreshToken', refreshToken);
+/**
+ * @param {{accessToken, refreshToken}} tokens
+ * @param {boolean} [rememberMe] - only meaningful on login; omit on token
+ *   refresh so the original choice persists.
+ */
+function setTokens({ accessToken, refreshToken }, rememberMe) {
+  if (rememberMe !== undefined) {
+    localStorage.setItem('authStorageMode', rememberMe ? 'local' : 'session');
+  }
+  const store = getActiveStorage();
+  if (accessToken) store.setItem('accessToken', accessToken);
+  if (refreshToken) store.setItem('refreshToken', refreshToken);
 }
 
 function clearTokens() {
-  localStorage.removeItem('accessToken');
-  localStorage.removeItem('refreshToken');
-  localStorage.removeItem('user');
+  const store = getActiveStorage();
+  store.removeItem('accessToken');
+  store.removeItem('refreshToken');
+  store.removeItem('user');
+  localStorage.removeItem('authStorageMode');
 }
 
 api.interceptors.request.use((config) => {
   const { accessToken } = getTokens();
   if (accessToken) {
     config.headers.Authorization = `Bearer ${accessToken}`;
+  }
+  // Opt-in only (see loaderBridge.js) — most requests (background polling,
+  // small widget refreshes) should NOT trigger a full-screen premium
+  // animation; that's reserved for genuinely blocking page-level loads
+  // that explicitly ask for it via `api.get(url, { showGlobalLoader: true })`.
+  if (config.showGlobalLoader) {
+    triggerGlobalLoaderShow();
   }
   return config;
 });
@@ -55,9 +82,18 @@ function resolvePendingQueue(error, token) {
 }
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (response.config.showGlobalLoader) {
+      triggerGlobalLoaderHide();
+    }
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
+
+    if (originalRequest?.showGlobalLoader) {
+      triggerGlobalLoaderHide();
+    }
 
     if (error.response?.status !== 401 || originalRequest._retry || originalRequest.url?.includes('/auth/refresh')) {
       return Promise.reject(error);
@@ -101,4 +137,4 @@ api.interceptors.response.use(
   }
 );
 
-export { api, getTokens, setTokens, clearTokens };
+export { api, getTokens, setTokens, clearTokens, getActiveStorage };

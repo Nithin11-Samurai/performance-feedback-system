@@ -8,30 +8,39 @@ const notificationModel = require('../models/notificationModel');
 const userModel = require('../models/userModel');
 const emailService = require('./emailService');
 const logger = require('../utils/logger');
-const { ROLES } = require('../config/constants');
+const { buildEmailHtml } = require('../utils/emailTemplate');
+const { ADMIN_TIER_ROLES } = require('../config/constants');
 const { query } = require('../config/db');
+const config = require('../config/env');
 
 async function getAllAdmins() {
-  const result = await query(`SELECT id, email, first_name, last_name FROM users WHERE role = $1 AND is_active = TRUE`, [
-    ROLES.ADMIN,
-  ]);
+  const result = await query(
+    `SELECT id, email, first_name, last_name FROM users WHERE role = ANY($1::text[]) AND is_active = TRUE`,
+    [ADMIN_TIER_ROLES]
+  );
   return result.rows;
 }
 
 /**
- * Create an in-app notification for a single user and (best-effort) email them.
+ * Create an in-app notification for a single user and (best-effort) email
+ * them using the professional branded template (Feature 2).
+ * `fields` is optional — pass { Employee, 'Review Type', 'Due Date' } etc.
+ * for review-related notifications; omit for simpler ones.
  */
-async function notifyUser({ userId, type, title, message, link, email, recipientName }) {
+async function notifyUser({ userId, type, title, message, link, email, recipientName, fields }) {
   const notification = await notificationModel.create({ userId, type, title, message, link });
 
   if (email) {
-    const greeting = recipientName ? `Hi ${recipientName},` : 'Hi,';
+    const html = buildEmailHtml({
+      title,
+      greeting: recipientName ? `Hi ${recipientName},` : 'Hi,',
+      bodyHtml: `<p>${message}</p>`,
+      fields,
+      ctaLabel: link ? 'Open Portal' : undefined,
+      ctaLink: link ? `${config.clientUrl}${link}` : undefined,
+    });
     emailService
-      .sendMail(
-        email,
-        title,
-        `<p>${greeting}</p><p>${message}</p>${link ? `<p><a href="${link}">View in Performance Feedback System</a></p>` : ''}`
-      )
+      .sendMail(email, title, html)
       .catch((err) => logger.error('Notification email failed', { error: err.message }));
   }
 

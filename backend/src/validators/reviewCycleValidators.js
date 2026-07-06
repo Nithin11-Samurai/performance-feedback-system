@@ -38,6 +38,10 @@ const assignPeerValidator = [
     }
     return true;
   }),
+  body('reviewerType')
+    .optional()
+    .isIn(['peer', 'hr', 'skip_level', 'project_lead', 'mentor', 'team_lead', 'md'])
+    .withMessage('reviewerType must be one of: peer, hr, skip_level, project_lead, mentor, team_lead, md'),
 ];
 
 module.exports = {

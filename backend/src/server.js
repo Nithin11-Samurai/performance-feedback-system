@@ -16,7 +16,8 @@ const server = app.listen(config.port, () => {
 // Background jobs (cron) — wired up in a later step once feedback/review
 // models exist. Left as a placeholder import so the structure is visible now.
 // ---------------------------------------------------------------------------
-// require('./jobs/reviewCycleReminders');
+const { scheduleReviewCycleReminders } = require('./jobs/reviewCycleReminders');
+scheduleReviewCycleReminders();
 
 // ---------------------------------------------------------------------------
 // Graceful shutdown

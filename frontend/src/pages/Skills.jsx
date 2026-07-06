@@ -11,6 +11,7 @@ import Badge from '../components/Badge';
 const CATEGORIES = [
   { value: 'salesforce', label: 'Salesforce' },
   { value: 'conga', label: 'Conga' },
+  { value: 'other', label: 'Other' },
 ];
 
 const PROFICIENCY_LEVELS = ['beginner', 'intermediate', 'advanced', 'expert'];

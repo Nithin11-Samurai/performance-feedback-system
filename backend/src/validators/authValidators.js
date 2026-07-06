@@ -41,9 +41,47 @@ const changePasswordValidator = [
     .withMessage('New password must contain at least one number'),
 ];
 
+const forgotPasswordValidator = [
+  body('email').trim().isEmail().withMessage('A valid email is required').normalizeEmail(),
+];
+
+const resetPasswordValidator = [
+  body('token').notEmpty().withMessage('Reset token is required'),
+  body('newPassword')
+    .isLength({ min: 8 })
+    .withMessage('New password must be at least 8 characters')
+    .matches(/\d/)
+    .withMessage('New password must contain at least one number'),
+];
+
+// Item 5: OTP flow validators
+const forgotPasswordOtpValidator = [
+  body('email').trim().isEmail().withMessage('A valid email is required').normalizeEmail(),
+];
+
+const verifyResetOtpValidator = [
+  body('email').trim().isEmail().withMessage('A valid email is required').normalizeEmail(),
+  body('otp').isLength({ min: 6, max: 6 }).withMessage('Code must be 6 digits').isNumeric(),
+];
+
+const resetPasswordOtpValidator = [
+  body('email').trim().isEmail().withMessage('A valid email is required').normalizeEmail(),
+  body('otp').isLength({ min: 6, max: 6 }).withMessage('Code must be 6 digits').isNumeric(),
+  body('newPassword')
+    .isLength({ min: 8 })
+    .withMessage('New password must be at least 8 characters')
+    .matches(/\d/)
+    .withMessage('New password must contain at least one number'),
+];
+
 module.exports = {
   registerValidator,
   loginValidator,
   refreshValidator,
   changePasswordValidator,
+  forgotPasswordValidator,
+  resetPasswordValidator,
+  forgotPasswordOtpValidator,
+  verifyResetOtpValidator,
+  resetPasswordOtpValidator,
 };

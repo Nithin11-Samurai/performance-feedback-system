@@ -18,6 +18,8 @@ export default function FeedbackList({ feedback }) {
           </div>
           {f.strengths && <p className="text-sm">Strengths: {f.strengths}</p>}
           {f.improvement_areas && <p className="text-sm">Areas for improvement: {f.improvement_areas}</p>}
+          {f.achievements && <p className="text-sm">Achievements: {f.achievements}</p>}
+          {f.goals && <p className="text-sm">Goals: {f.goals}</p>}
           {f.comments && <p className="text-sm">Comments: {f.comments}</p>}
         </li>
       ))}

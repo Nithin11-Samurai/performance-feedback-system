@@ -41,6 +41,7 @@ function makeStorage(subfolder) {
 }
 
 const IMAGE_AND_PDF_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+const IMAGE_ONLY_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const NOTE_FILE_TYPES = [
   ...IMAGE_AND_PDF_TYPES,
   'application/msword',
@@ -58,6 +59,7 @@ function fileFilterFactory(allowedTypes) {
 }
 
 const maxSize = config.uploads.maxFileSizeMb * 1024 * 1024;
+const maxAvatarSize = 2 * 1024 * 1024; // 2MB cap for profile pictures specifically
 
 const uploadCertificate = multer({
   storage: makeStorage('certificates'),
@@ -69,6 +71,12 @@ const uploadNoteFile = multer({
   storage: makeStorage('internal-notes'),
   fileFilter: fileFilterFactory(NOTE_FILE_TYPES),
   limits: { fileSize: maxSize },
+});
+
+const uploadAvatarFile = multer({
+  storage: makeStorage('avatars'),
+  fileFilter: fileFilterFactory(IMAGE_ONLY_TYPES),
+  limits: { fileSize: maxAvatarSize },
 });
 
 /**
@@ -93,5 +101,6 @@ function handleUpload(multerMiddleware) {
 module.exports = {
   uploadCertificate: handleUpload(uploadCertificate.single('certificateFile')),
   uploadNoteFile: handleUpload(uploadNoteFile.single('noteFile')),
+  uploadAvatar: handleUpload(uploadAvatarFile.single('avatarFile')),
   UPLOAD_ROOT,
 };

@@ -13,14 +13,28 @@ const logger = require('./logger');
  * @param {string} action - short action code, e.g. 'DEACTIVATE_USER', 'CHANGE_ROLE'
  * @param {string} entityType - e.g. 'user', 'certification'
  * @param {string} entityId - id of the affected record
- * @param {object} metadata - any extra context (old/new values, etc)
+ * @param {object} metadata - any extra context that doesn't fit old/new value
+ * @param {object} [requestMeta] - optional { ip, userAgent, oldValue, newValue } for
+ *   enterprise-grade audit trails (Feature 9). Omitting this is fine — every
+ *   existing call site with only 5 args keeps working exactly as before.
  */
-async function record(actorId, action, entityType, entityId, metadata = {}) {
+async function record(actorId, action, entityType, entityId, metadata = {}, requestMeta = {}) {
+  const { ip, userAgent, oldValue, newValue } = requestMeta;
   try {
     await query(
-      `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, metadata)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [actorId, action, entityType, entityId, JSON.stringify(metadata)]
+      `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, metadata, ip_address, user_agent, old_value, new_value)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        actorId,
+        action,
+        entityType,
+        entityId,
+        JSON.stringify(metadata),
+        ip || null,
+        userAgent || null,
+        oldValue ? JSON.stringify(oldValue) : null,
+        newValue ? JSON.stringify(newValue) : null,
+      ]
     );
   } catch (err) {
     logger.error('Failed to write audit log', { action, entityType, entityId, error: err.message });

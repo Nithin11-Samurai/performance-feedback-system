@@ -10,7 +10,7 @@ const userModel = require('../models/userModel');
 const userService = require('./userService');
 const notificationService = require('./notificationService');
 const AppError = require('../utils/AppError');
-const { ROLES } = require('../config/constants');
+const { ROLES, isAdminTier } = require('../config/constants');
 
 async function assertTargetExists(userId) {
   const user = await userModel.findById(userId);
@@ -28,7 +28,7 @@ async function listSkills(requesterUser, targetUserId) {
 
 function assertCanEdit(requesterUser, targetUserId) {
   const isSelf = requesterUser.id === targetUserId;
-  const isAdmin = requesterUser.role === ROLES.ADMIN;
+  const isAdmin = isAdminTier(requesterUser.role);
   if (!isSelf && !isAdmin) {
     throw AppError.forbidden('Only the employee themself or HR can update this skill');
   }

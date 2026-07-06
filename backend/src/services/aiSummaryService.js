@@ -14,10 +14,10 @@ const reviewCycleModel = require('../models/reviewCycleModel');
 const claudeService = require('./claudeService');
 const AppError = require('../utils/AppError');
 const config = require('../config/env');
-const { ROLES } = require('../config/constants');
+const { ROLES, isAdminTier } = require('../config/constants');
 
 function assertCanGenerate(requesterUser, subject) {
-  const isAdmin = requesterUser.role === ROLES.ADMIN;
+  const isAdmin = isAdminTier(requesterUser.role);
   const isDirectManager = subject.manager_id === requesterUser.id;
   if (!isAdmin && !isDirectManager) {
     throw AppError.forbidden('Only HR/Admin or the employee\'s direct manager can generate an AI summary');
@@ -25,7 +25,7 @@ function assertCanGenerate(requesterUser, subject) {
 }
 
 function assertCanView(requesterUser, subject) {
-  const isAdmin = requesterUser.role === ROLES.ADMIN;
+  const isAdmin = isAdminTier(requesterUser.role);
   const isSelf = requesterUser.id === subject.id;
   const isDirectManager = subject.manager_id === requesterUser.id;
   if (!isAdmin && !isSelf && !isDirectManager) {

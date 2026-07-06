@@ -9,7 +9,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 
 const API_ORIGIN = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api$/, '');
 
-const emptyForm = { name: '', issuingOrganization: '', issueDate: '', expiryDate: '', credentialId: '' };
+const emptyForm = { name: '', issuingOrganization: '', issueDate: '', expiryDate: '', credentialId: '', credentialUrl: '' };
 
 export default function Certifications() {
   usePageTitle('Certifications');
@@ -59,6 +59,7 @@ export default function Certifications() {
       issueDate: cert.issue_date ? cert.issue_date.slice(0, 10) : '',
       expiryDate: cert.expiry_date ? cert.expiry_date.slice(0, 10) : '',
       credentialId: cert.credential_id || '',
+      credentialUrl: cert.credential_url || '',
     });
     setFile(null);
     setModalOpen(true);
@@ -149,6 +150,11 @@ export default function Certifications() {
                 {cert.issue_date && <p>Issued: {new Date(cert.issue_date).toLocaleDateString()}</p>}
                 {cert.expiry_date && <p>Expires: {new Date(cert.expiry_date).toLocaleDateString()}</p>}
                 {cert.credential_id && <p className="data-mono">ID: {cert.credential_id}</p>}
+                {cert.credential_url && (
+                  <a href={cert.credential_url} target="_blank" rel="noreferrer" className="text-primary-600 hover:underline dark:text-primary-300">
+                    View credential ↗
+                  </a>
+                )}
               </div>
               <div className="mt-auto flex items-center gap-2 pt-2">
                 {cert.file_url && (
@@ -222,6 +228,16 @@ export default function Certifications() {
               className="input"
               value={form.credentialId}
               onChange={(e) => setForm((f) => ({ ...f, credentialId: e.target.value }))}
+            />
+          </div>
+          <div>
+            <label className="label">Credential URL (optional)</label>
+            <input
+              type="url"
+              className="input"
+              placeholder="https://credentials.example.com/..."
+              value={form.credentialUrl}
+              onChange={(e) => setForm((f) => ({ ...f, credentialUrl: e.target.value }))}
             />
           </div>
           <div>

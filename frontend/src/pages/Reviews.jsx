@@ -53,11 +53,19 @@ function SelfReviewSection({ cycle, existing, onChanged }) {
   );
 }
 
+const REVIEWER_TYPE_LABELS = {
+  peer: 'Peer',
+  hr: 'HR',
+  skip_level: 'Skip-Level Manager',
+  project_lead: 'Project Lead',
+  mentor: 'Mentor',
+};
+
 function PeerAssignmentsSection({ cycle }) {
   const { showToast } = useToast();
   const [assignments, setAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [drafts, setDrafts] = useState({}); // subjectId -> feedback row
+  const [drafts, setDrafts] = useState({}); // assignment.id -> feedback row
 
   useEffect(() => {
     let cancelled = false;
@@ -72,25 +80,28 @@ function PeerAssignmentsSection({ cycle }) {
     };
   }, [cycle.id]);
 
-  async function handleSaveDraft(subjectId, payload) {
+  async function handleSaveDraft(assignment, payload) {
     try {
-      const updated = await reviewService.submitPeerReview(cycle.id, subjectId, payload);
-      showToast('Peer feedback saved');
-      setDrafts((d) => ({ ...d, [subjectId]: updated }));
+      const updated =
+        assignment.reviewer_type === 'peer'
+          ? await reviewService.submitPeerReview(cycle.id, assignment.subject_id, payload)
+          : await reviewService.submitAssignedReview(assignment.reviewer_type, cycle.id, assignment.subject_id, payload);
+      showToast(`${REVIEWER_TYPE_LABELS[assignment.reviewer_type] || assignment.reviewer_type} feedback saved`);
+      setDrafts((d) => ({ ...d, [assignment.id]: updated }));
     } catch (err) {
-      showToast(err.response?.data?.message || 'Failed to save peer feedback.', 'error');
+      showToast(err.response?.data?.message || 'Failed to save feedback.', 'error');
     }
   }
 
-  async function handleLock(subjectId) {
-    const draft = drafts[subjectId];
+  async function handleLock(assignment) {
+    const draft = drafts[assignment.id];
     if (!draft) return;
     try {
       const updated = await reviewService.lockFeedback(draft.id);
-      showToast('Peer feedback submitted');
-      setDrafts((d) => ({ ...d, [subjectId]: updated }));
+      showToast('Feedback submitted');
+      setDrafts((d) => ({ ...d, [assignment.id]: updated }));
     } catch (err) {
-      showToast(err.response?.data?.message || 'Failed to submit peer feedback.', 'error');
+      showToast(err.response?.data?.message || 'Failed to submit feedback.', 'error');
     }
   }
 
@@ -98,19 +109,22 @@ function PeerAssignmentsSection({ cycle }) {
 
   return (
     <div className="card card-reviews">
-      <h3 className="mb-3 font-display text-base font-semibold">Peer feedback requested from you</h3>
+      <h3 className="mb-3 font-display text-base font-semibold">Feedback requested from you</h3>
       <div className="space-y-5">
         {assignments.map((a) => (
           <div key={a.id} className="border-t border-primary-50 pt-4 first:border-0 first:pt-0 dark:border-primary-900/50">
             <p className="mb-2 text-sm font-medium">
               {a.subject_first_name} {a.subject_last_name}{' '}
+              <span className="rounded-full bg-primary-50 px-2 py-0.5 text-xs font-normal text-primary-700 dark:bg-primary-900/40 dark:text-primary-200">
+                {REVIEWER_TYPE_LABELS[a.reviewer_type] || a.reviewer_type}
+              </span>{' '}
               <span className="font-normal text-ink-light/50 dark:text-ink-dark/50">— {a.subject_job_title}</span>
             </p>
             <FeedbackForm
               kind="rated"
-              existing={drafts[a.subject_id]}
-              onSaveDraft={(payload) => handleSaveDraft(a.subject_id, payload)}
-              onLock={() => handleLock(a.subject_id)}
+              existing={drafts[a.id]}
+              onSaveDraft={(payload) => handleSaveDraft(a, payload)}
+              onLock={() => handleLock(a)}
             />
           </div>
         ))}

@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { KeyRound, AlertCircle } from 'lucide-react';
+import { KeyRound, AlertCircle, Phone } from 'lucide-react';
 import { usePageTitle } from '../context/PageTitleContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { roleLabel } from '../utils/roles';
 import * as authService from '../services/authService';
+import * as userService from '../services/userService';
+import AvatarUpload from '../components/AvatarUpload';
 
 export default function Profile() {
   usePageTitle('My Profile');
@@ -16,6 +18,29 @@ export default function Profile() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Feature 6: self-editable personal-contact fields.
+  const [contactForm, setContactForm] = useState({
+    phone: user.phone || '',
+    address: user.address || '',
+    emergencyContactName: user.emergency_contact_name || '',
+    emergencyContactPhone: user.emergency_contact_phone || '',
+  });
+  const [savingContact, setSavingContact] = useState(false);
+
+  async function handleSaveContact(e) {
+    e.preventDefault();
+    setSavingContact(true);
+    try {
+      await userService.updateUser(user.id, contactForm);
+      await refreshUser();
+      showToast('Contact information updated');
+    } catch (err) {
+      showToast(err.response?.data?.message || 'Failed to update contact information.', 'error');
+    } finally {
+      setSavingContact(false);
+    }
+  }
 
   async function handleChangePassword(e) {
     e.preventDefault();
@@ -41,7 +66,19 @@ export default function Profile() {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <div className="card card-reviews">
-        <h3 className="mb-4 font-display text-base font-semibold">Your details</h3>
+        <div className="mb-4 flex items-center gap-4">
+          <AvatarUpload
+            userId={user.id}
+            firstName={user.first_name}
+            lastName={user.last_name}
+            avatarUrl={user.avatar_url}
+            onUploaded={refreshUser}
+          />
+          <div>
+            <h3 className="font-display text-base font-semibold">Your details</h3>
+            <p className="text-xs text-ink-light/50 dark:text-ink-dark/50">Click the camera icon to update your photo.</p>
+          </div>
+        </div>
         <dl className="space-y-3 text-sm">
           <div className="flex justify-between border-b border-primary-50 pb-2 dark:border-primary-900/50">
             <dt className="text-ink-light/50 dark:text-ink-dark/50">Name</dt>
@@ -77,6 +114,55 @@ export default function Profile() {
         <p className="mt-4 text-xs text-ink-light/40 dark:text-ink-dark/40">
           To update your job title, department, or manager, contact HR.
         </p>
+      </div>
+
+      <div className="card card-reviews">
+        <h3 className="mb-4 flex items-center gap-2 font-display text-base font-semibold">
+          <Phone size={16} /> Contact information
+        </h3>
+        <p className="mb-4 text-xs text-ink-light/50 dark:text-ink-dark/50">
+          You can update these yourself — no need to go through HR.
+        </p>
+        <form onSubmit={handleSaveContact} className="space-y-4">
+          <div>
+            <label className="label">Phone number</label>
+            <input
+              className="input"
+              value={contactForm.phone}
+              onChange={(e) => setContactForm((f) => ({ ...f, phone: e.target.value }))}
+            />
+          </div>
+          <div>
+            <label className="label">Address</label>
+            <textarea
+              className="input"
+              rows={2}
+              value={contactForm.address}
+              onChange={(e) => setContactForm((f) => ({ ...f, address: e.target.value }))}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="label">Emergency contact name</label>
+              <input
+                className="input"
+                value={contactForm.emergencyContactName}
+                onChange={(e) => setContactForm((f) => ({ ...f, emergencyContactName: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label className="label">Emergency contact phone</label>
+              <input
+                className="input"
+                value={contactForm.emergencyContactPhone}
+                onChange={(e) => setContactForm((f) => ({ ...f, emergencyContactPhone: e.target.value }))}
+              />
+            </div>
+          </div>
+          <button type="submit" disabled={savingContact} className="btn-primary">
+            {savingContact ? 'Saving…' : 'Save contact info'}
+          </button>
+        </form>
       </div>
 
       <div className="card card-reviews">

@@ -31,9 +31,10 @@ const assignPeerReviewer = asyncHandler(async (req, res) => {
     req.user,
     req.params.cycleId,
     req.body.subjectId,
-    req.body.reviewerId
+    req.body.reviewerId,
+    req.body.reviewerType
   );
-  res.status(201).json({ success: true, message: 'Peer reviewer assigned', data: { assignment } });
+  res.status(201).json({ success: true, message: 'Reviewer assigned', data: { assignment } });
 });
 
 const listAssignmentsForCycle = asyncHandler(async (req, res) => {
@@ -43,6 +44,12 @@ const listAssignmentsForCycle = asyncHandler(async (req, res) => {
 
 const listMyAssignments = asyncHandler(async (req, res) => {
   const assignments = await reviewCycleService.listMyAssignments(req.user.id, req.params.cycleId);
+  res.json({ success: true, data: { assignments } });
+});
+
+// Powers the Employee Detail page's Reviewers tab.
+const listAssignmentsForSubject = asyncHandler(async (req, res) => {
+  const assignments = await reviewCycleService.listAssignmentsForSubject(req.params.cycleId, req.params.subjectId);
   res.json({ success: true, data: { assignments } });
 });
 
@@ -65,6 +72,7 @@ module.exports = {
   assignPeerReviewer,
   listAssignmentsForCycle,
   listMyAssignments,
+  listAssignmentsForSubject,
   removeAssignment,
   getCompletionSummary,
 };

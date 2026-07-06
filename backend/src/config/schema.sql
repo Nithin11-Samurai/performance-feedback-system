@@ -238,3 +238,279 @@ BEGIN
         ', t, t);
     END LOOP;
 END $$;
+
+-- ============================================================================
+-- ADDITIVE CHANGES — UI Redesign Phases 3/4/Login
+-- Everything below is purely additive: new nullable columns and brand-new
+-- tables. Nothing above this line is modified, and no existing data is
+-- touched. Safe to re-run (idempotent) on a live database.
+-- ============================================================================
+
+-- Phase 4: "Achievements" and "Goals" as distinct optional fields on
+-- feedback, alongside the existing strengths/improvement_areas/comments.
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS achievements TEXT;
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS goals TEXT;
+
+-- Phase 3: Approval Flow. HR approves a specific employee's completed
+-- feedback packet for a given cycle, optionally leaving a final HR comment
+-- (this doubles as Phase 4's "Final HR Comments"). Deliberately a NEW
+-- table rather than modifying `feedback`, so this can be added to a live
+-- database with zero risk to existing rows.
+CREATE TABLE IF NOT EXISTS review_approvals (
+    id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    review_cycle_id UUID NOT NULL REFERENCES review_cycles(id) ON DELETE CASCADE,
+    subject_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    approved_by     UUID REFERENCES users(id) ON DELETE SET NULL,
+    approved_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    hr_comments     TEXT,
+    CONSTRAINT uq_review_approval UNIQUE (review_cycle_id, subject_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_review_approvals_subject ON review_approvals(subject_id);
+
+-- Login page "Forgot password" flow. Short-lived, single-use reset tokens.
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash  VARCHAR(255) NOT NULL,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    used        BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_id ON password_reset_tokens(user_id);
+
+-- ============================================================================
+-- ADDITIVE CHANGES — Remaining Features (2-9)
+-- Again, purely additive: new nullable columns, new tables, widened CHECK
+-- constraints. No existing data is touched or removed.
+-- ============================================================================
+
+-- Feature 3: 1:1 Meeting History — structured fields alongside the existing
+-- free-text note_text (kept for backward compatibility with old notes).
+ALTER TABLE one_on_one_notes ADD COLUMN IF NOT EXISTS discussion TEXT;
+ALTER TABLE one_on_one_notes ADD COLUMN IF NOT EXISTS action_items TEXT;
+ALTER TABLE one_on_one_notes ADD COLUMN IF NOT EXISTS follow_up_date DATE;
+
+-- Feature 4: Expanded reviewer types. Widen the feedback.type CHECK to
+-- include hr/skip_level/project_lead/mentor alongside the existing
+-- self/manager/peer. Safe to re-run: drops and re-adds the same constraint.
+ALTER TABLE feedback DROP CONSTRAINT IF EXISTS feedback_type_check;
+ALTER TABLE feedback ADD CONSTRAINT feedback_type_check
+    CHECK (type IN ('self', 'manager', 'peer', 'hr', 'skip_level', 'project_lead', 'mentor'));
+
+-- peer_review_assignments becomes a general-purpose assignment table for
+-- any non-manager/self reviewer type (peer, hr, skip_level, project_lead,
+-- mentor) — reuses the same table/UI pattern instead of adding four more
+-- near-identical tables.
+ALTER TABLE peer_review_assignments ADD COLUMN IF NOT EXISTS reviewer_type VARCHAR(20) NOT NULL DEFAULT 'peer';
+ALTER TABLE peer_review_assignments DROP CONSTRAINT IF EXISTS peer_review_assignments_reviewer_type_check;
+ALTER TABLE peer_review_assignments ADD CONSTRAINT peer_review_assignments_reviewer_type_check
+    CHECK (reviewer_type IN ('peer', 'hr', 'skip_level', 'project_lead', 'mentor'));
+-- The old unique constraint only considered (cycle, subject, reviewer); a
+-- reviewer could now conceivably be assigned as both e.g. "peer" and
+-- "mentor" for the same person, so the uniqueness needs to include type.
+ALTER TABLE peer_review_assignments DROP CONSTRAINT IF EXISTS uq_peer_assignment;
+ALTER TABLE peer_review_assignments ADD CONSTRAINT uq_peer_assignment
+    UNIQUE (review_cycle_id, subject_id, reviewer_id, reviewer_type);
+
+-- Feature 6: expanded employee profile fields. Admin edits everything;
+-- employees can self-edit these specific fields (enforced in application
+-- code, not the DB) alongside their existing avatar self-edit.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone VARCHAR(30);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS address TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS emergency_contact_name VARCHAR(150);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS emergency_contact_phone VARCHAR(30);
+
+-- Feature 9: enterprise activity log — widen audit_logs with IP/browser
+-- and before/after value tracking. `metadata` (already existed) is kept
+-- for anything that doesn't fit the old/new value shape.
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS ip_address VARCHAR(64);
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS user_agent TEXT;
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS old_value JSONB;
+ALTER TABLE audit_logs ADD COLUMN IF NOT EXISTS new_value JSONB;
+
+CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs(action);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at);
+
+-- Feature 2: track which notification emails have actually been sent, so
+-- "reminder before due date" and similar jobs don't spam the same person
+-- every time the job runs before the deadline changes.
+CREATE TABLE IF NOT EXISTS email_log (
+    id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id     UUID REFERENCES users(id) ON DELETE SET NULL,
+    email_type  VARCHAR(60) NOT NULL,   -- e.g. 'cycle_closing_reminder'
+    reference_id UUID,                  -- e.g. the review_cycle_id this reminder was about
+    sent_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_log_dedupe ON email_log(user_id, email_type, reference_id);
+
+-- ============================================================================
+-- ADDITIVE CHANGES — Role expansion, catalogs, permissions, Peer Insights (360)
+-- All additive: widened CHECK constraints, new nullable columns, new tables.
+-- Existing 'admin' users/rows are untouched and remain fully functional —
+-- 'admin' is kept as a permanent alias with the same access as the new
+-- 'global_admin' role, so nothing that already works can break.
+-- ============================================================================
+
+-- Item 2: expanded role hierarchy. 'admin' is kept (existing users/checks
+-- keep working) and now sits alongside three more granular tiers.
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check
+    CHECK (role IN ('employee', 'manager', 'admin', 'global_admin', 'system_admin', 'hr_manager'));
+
+-- Item 3: managed lookup lists for department and job title, so admins pick
+-- from a curated dropdown instead of free-typing. `users.department` /
+-- `users.job_title` remain plain VARCHAR (no risky data migration) — these
+-- tables just back the dropdown UI and can be extended over time.
+CREATE TABLE IF NOT EXISTS departments (
+    id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    name        VARCHAR(150) UNIQUE NOT NULL,
+    created_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS job_titles (
+    id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    title       VARCHAR(150) UNIQUE NOT NULL,
+    created_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Item 10: granular per-user section access overrides. Default access is
+-- derived from role; a row here OVERRIDES the default for that one user
+-- and section (e.g. temporarily grant a Manager access to Analytics).
+CREATE TABLE IF NOT EXISTS user_section_permissions (
+    id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    section_key VARCHAR(60) NOT NULL,
+    allowed     BOOLEAN NOT NULL,
+    updated_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_user_section_permission UNIQUE (user_id, section_key)
+);
+
+-- Item 5: OTP-based password reset, alongside the existing email-link flow.
+CREATE TABLE IF NOT EXISTS password_reset_otps (
+    id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    otp_hash    VARCHAR(255) NOT NULL,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    used        BOOLEAN NOT NULL DEFAULT FALSE,
+    attempts    SMALLINT NOT NULL DEFAULT 0,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_otps_user_id ON password_reset_otps(user_id);
+
+-- Item 7: certifications can now also carry a credential URL.
+ALTER TABLE certifications ADD COLUMN IF NOT EXISTS credential_url TEXT;
+
+-- ----------------------------------------------------------------------------
+-- Item 9: Peer Insights — anonymous 360 feedback, decoupled from review
+-- cycles entirely. Organized around project groups (e.g. "Conga Rollout")
+-- rather than the whole org, and runs on its own cadence (HR-triggered,
+-- typically every 6 months) rather than being tied to a performance
+-- review cycle. Raw feedback is visible ONLY to Admin/HR-tier roles;
+-- employees only ever see the HR-curated summary, once HR explicitly
+-- releases it.
+-- ----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS project_groups (
+    id          UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    name        VARCHAR(150) NOT NULL,
+    description TEXT,
+    created_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS project_group_members (
+    id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    project_group_id UUID NOT NULL REFERENCES project_groups(id) ON DELETE CASCADE,
+    user_id          UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    added_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_project_group_member UNIQUE (project_group_id, user_id)
+);
+
+-- One "round" of 360 feedback for a project group (HR starts this via the
+-- Quick Action button described in item 9).
+CREATE TABLE IF NOT EXISTS peer_insight_rounds (
+    id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    project_group_id UUID NOT NULL REFERENCES project_groups(id) ON DELETE CASCADE,
+    name             VARCHAR(150) NOT NULL,          -- e.g. "H2 2026 Peer Insights"
+    status           VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed')),
+    started_by       UUID REFERENCES users(id) ON DELETE SET NULL,
+    started_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    closed_at        TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_peer_insight_rounds_group ON peer_insight_rounds(project_group_id);
+
+-- Every member of the group anonymously reviews every other member,
+-- auto-generated when HR clicks the Quick Action button.
+CREATE TABLE IF NOT EXISTS peer_insight_feedback (
+    id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    round_id         UUID NOT NULL REFERENCES peer_insight_rounds(id) ON DELETE CASCADE,
+    subject_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    reviewer_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    rating           SMALLINT CHECK (rating BETWEEN 1 AND 5),
+    strengths        TEXT,
+    improvement_areas TEXT,
+    comments         TEXT,
+    status           VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'submitted')),
+    submitted_at     TIMESTAMPTZ,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_peer_insight_feedback UNIQUE (round_id, subject_id, reviewer_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_peer_insight_feedback_subject ON peer_insight_feedback(subject_id);
+CREATE INDEX IF NOT EXISTS idx_peer_insight_feedback_reviewer ON peer_insight_feedback(reviewer_id);
+
+-- HR's curated summary for one employee's round — this, not the raw
+-- feedback, is what the employee eventually sees, and only once released.
+CREATE TABLE IF NOT EXISTS peer_insight_summaries (
+    id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    round_id         UUID NOT NULL REFERENCES peer_insight_rounds(id) ON DELETE CASCADE,
+    subject_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    summary_text     TEXT NOT NULL,
+    released_to_employee BOOLEAN NOT NULL DEFAULT FALSE,
+    released_by      UUID REFERENCES users(id) ON DELETE SET NULL,
+    released_at      TIMESTAMPTZ,
+    created_by       UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_peer_insight_summary UNIQUE (round_id, subject_id)
+);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_set_updated_at_project_groups') THEN
+        CREATE TRIGGER trg_set_updated_at_project_groups
+        BEFORE UPDATE ON project_groups
+        FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_set_updated_at_peer_insight_summaries') THEN
+        CREATE TRIGGER trg_set_updated_at_peer_insight_summaries
+        BEFORE UPDATE ON peer_insight_summaries
+        FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+    END IF;
+END $$;
+
+-- Skills aren't limited to Salesforce/Conga — 'other' plus a free-text
+-- skill name (already supported) covers anything else an employee wants
+-- to record.
+ALTER TABLE skills DROP CONSTRAINT IF EXISTS skills_category_check;
+ALTER TABLE skills ADD CONSTRAINT skills_category_check CHECK (category IN ('salesforce', 'conga', 'other'));
+
+-- Team Lead and MD (Managing Director) as additional named, non-anonymous
+-- reviewer types, assignable from the Employee Detail page's Reviewers tab.
+ALTER TABLE feedback DROP CONSTRAINT IF EXISTS feedback_type_check;
+ALTER TABLE feedback ADD CONSTRAINT feedback_type_check
+    CHECK (type IN ('self', 'manager', 'peer', 'hr', 'skip_level', 'project_lead', 'mentor', 'team_lead', 'md'));
+
+ALTER TABLE peer_review_assignments DROP CONSTRAINT IF EXISTS peer_review_assignments_reviewer_type_check;
+ALTER TABLE peer_review_assignments ADD CONSTRAINT peer_review_assignments_reviewer_type_check
+    CHECK (reviewer_type IN ('peer', 'hr', 'skip_level', 'project_lead', 'mentor', 'team_lead', 'md'));

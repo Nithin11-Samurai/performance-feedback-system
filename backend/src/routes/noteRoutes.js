@@ -1,6 +1,6 @@
 /**
  * 1:1 meeting notes routes ("Internal Notes").
- * `authorize(ROLES.ADMIN)` is applied to the ENTIRE router — there is no
+ * `authorize(...ADMIN_TIER_ROLES)` is applied to the ENTIRE router — there is no
  * sub-route here reachable by employee or manager roles, by design.
  */
 const express = require('express');
@@ -16,9 +16,9 @@ const {
   createNoteValidator,
   updateNoteValidator,
 } = require('../validators/noteValidators');
-const { ROLES } = require('../config/constants');
+const { ROLES, ADMIN_TIER_ROLES } = require('../config/constants');
 
-router.use(authenticate, authorize(ROLES.ADMIN));
+router.use(authenticate, authorize(...ADMIN_TIER_ROLES));
 
 router.get('/:employeeId', employeeIdParamValidator, validate, noteController.listNotes);
 

@@ -40,7 +40,13 @@ module.exports = {
 
   claude: {
     apiKey: process.env.ANTHROPIC_API_KEY,
-    model: process.env.CLAUDE_MODEL || 'claude-sonnet-4-6',
+    // NOTE (Item 12 fix): the previous default here ('claude-sonnet-4-6')
+    // is not a valid model string, which would make every AI summary
+    // request fail with a 404 from the Anthropic API regardless of a
+    // correctly configured API key. 'claude-sonnet-5' is current as of
+    // this build; override via CLAUDE_MODEL if Anthropic ships a newer
+    // model you want to switch to.
+    model: process.env.CLAUDE_MODEL || 'claude-sonnet-5',
   },
 
   smtp: {

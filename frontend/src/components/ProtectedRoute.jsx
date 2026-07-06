@@ -12,12 +12,12 @@ export default function ProtectedRoute({ allowedRoles }) {
   const { isAuthenticated, user, loading } = useAuth();
   const location = useLocation();
 
+  // The branded LoadingOverlay (shown via AuthBootstrapLoader in App.jsx)
+  // already covers this exact moment — first load / hard refresh while we
+  // check auth — so this component renders nothing rather than a second,
+  // competing spinner.
   if (loading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-paper-light dark:bg-paper-dark">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary-300 border-t-primary-700" />
-      </div>
-    );
+    return null;
   }
 
   if (!isAuthenticated) {

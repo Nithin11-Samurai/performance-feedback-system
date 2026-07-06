@@ -111,7 +111,7 @@ async function logout(userId, refreshToken) {
   }
 }
 
-async function changePassword(userId, currentPassword, newPassword) {
+async function changePassword(userId, currentPassword, newPassword, requestMeta = {}) {
   const user = await userModel.findByIdWithPassword(userId);
   if (!user) {
     throw AppError.notFound('User not found');
@@ -124,6 +124,134 @@ async function changePassword(userId, currentPassword, newPassword) {
   await userModel.updatePassword(userId, newHash);
   // Force re-login everywhere after a password change.
   await refreshTokenModel.revokeAllForUser(userId);
+
+  const auditLog = require('../utils/auditLog');
+  await auditLog.record(userId, 'PASSWORD_CHANGED', 'user', userId, { method: 'self-service' }, requestMeta);
 }
 
-module.exports = { register, login, refresh, logout, changePassword };
+/**
+ * "Forgot password" — request step. Always responds as if successful
+ * regardless of whether the email exists, to avoid leaking which emails
+ * are registered. The actual email (if the account exists) is sent via
+ * the existing emailService, which gracefully no-ops if SMTP isn't
+ * configured (logs instead of sending) — same behavior as every other
+ * notification in the app.
+ */
+async function requestPasswordReset(email) {
+  const crypto = require('crypto');
+  const passwordResetModel = require('../models/passwordResetModel');
+  const emailService = require('./emailService');
+
+  const user = await userModel.findByEmail(email);
+  if (!user) {
+    return; // deliberately silent — caller always shows a generic success message
+  }
+
+  const token = crypto.randomBytes(32).toString('hex');
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+  await passwordResetModel.create(user.id, token, expiresAt);
+
+  const resetLink = `${config.clientUrl}/reset-password?token=${token}`;
+  await emailService.sendMail(
+    user.email,
+    'Reset your password',
+    `<p>Hi ${user.first_name},</p>
+     <p>We received a request to reset your password. This link expires in 1 hour:</p>
+     <p><a href="${resetLink}">${resetLink}</a></p>
+     <p>If you didn't request this, you can safely ignore this email.</p>`
+  );
+}
+
+/**
+ * "Forgot password" — completion step. Validates the token, sets the new
+ * password, marks the token used (single-use), and revokes all existing
+ * sessions (same as a normal password change).
+ */
+async function resetPassword(token, newPassword, requestMeta = {}) {
+  const passwordResetModel = require('../models/passwordResetModel');
+
+  const resetToken = await passwordResetModel.findValid(token);
+  if (!resetToken) {
+    throw AppError.badRequest('This password reset link is invalid or has expired. Please request a new one.');
+  }
+
+  const newHash = await hashPassword(newPassword);
+  await userModel.updatePassword(resetToken.user_id, newHash);
+  await passwordResetModel.markUsed(resetToken.id);
+  await refreshTokenModel.revokeAllForUser(resetToken.user_id);
+
+  const auditLog = require('../utils/auditLog');
+  await auditLog.record(resetToken.user_id, 'PASSWORD_CHANGED', 'user', resetToken.user_id, { method: 'forgot-password' }, requestMeta);
+}
+
+/**
+ * Item 5: OTP-based password reset — offered alongside the email-link
+ * flow above, so the person can pick whichever they prefer. Same
+ * anti-enumeration posture: silent no-op if the email doesn't exist.
+ */
+async function requestPasswordResetOtp(email) {
+  const passwordResetOtpModel = require('../models/passwordResetOtpModel');
+  const emailService = require('./emailService');
+  const { buildEmailHtml } = require('../utils/emailTemplate');
+
+  const user = await userModel.findByEmail(email);
+  if (!user) {
+    return; // deliberately silent
+  }
+
+  const otp = String(Math.floor(100000 + Math.random() * 900000)); // 6 digits
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+  await passwordResetOtpModel.create(user.id, otp, expiresAt);
+
+  const html = buildEmailHtml({
+    title: 'Your password reset code',
+    greeting: `Hi ${user.first_name},`,
+    bodyHtml: `<p>Use this code to reset your password. It expires in 10 minutes.</p>
+               <p style="font-size:28px;font-weight:700;letter-spacing:6px;color:#d63384;margin:16px 0;">${otp}</p>
+               <p>If you didn't request this, you can safely ignore this email.</p>`,
+  });
+  await emailService.sendMail(user.email, 'Your password reset code', html);
+}
+
+async function verifyPasswordResetOtp(email, otp) {
+  const passwordResetOtpModel = require('../models/passwordResetOtpModel');
+
+  const user = await userModel.findByEmail(email);
+  if (!user) {
+    throw AppError.badRequest('Invalid code. Please check and try again.');
+  }
+
+  const record = await passwordResetOtpModel.verifyOtp(user.id, otp);
+  if (!record) {
+    throw AppError.badRequest('Invalid or expired code. Please check and try again, or request a new one.');
+  }
+
+  return { userId: user.id, otpRecordId: record.id };
+}
+
+async function resetPasswordWithOtp(email, otp, newPassword, requestMeta = {}) {
+  const passwordResetOtpModel = require('../models/passwordResetOtpModel');
+
+  const { userId, otpRecordId } = await verifyPasswordResetOtp(email, otp);
+
+  const newHash = await hashPassword(newPassword);
+  await userModel.updatePassword(userId, newHash);
+  await passwordResetOtpModel.markUsed(otpRecordId);
+  await refreshTokenModel.revokeAllForUser(userId);
+
+  const auditLog = require('../utils/auditLog');
+  await auditLog.record(userId, 'PASSWORD_CHANGED', 'user', userId, { method: 'forgot-password-otp' }, requestMeta);
+}
+
+module.exports = {
+  register,
+  login,
+  refresh,
+  logout,
+  changePassword,
+  requestPasswordReset,
+  resetPassword,
+  requestPasswordResetOtp,
+  verifyPasswordResetOtp,
+  resetPasswordWithOtp,
+};

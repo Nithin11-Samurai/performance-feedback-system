@@ -20,14 +20,14 @@ const poolConfig = config.db.connectionString
       password: config.db.password,
     };
 
-console.log("Pool Config:", poolConfig);
-
 const pool = new Pool({
   ...poolConfig,
-  ssl: config.db.connectionString
-    ? { rejectUnauthorized: false }
-    : false,
-  max: 20,
+  // Supabase (and most managed Postgres providers) require SSL when
+  // connecting via a connection string. Local/direct host connections
+  // don't need it. `rejectUnauthorized: false` is standard for Supabase's
+  // self-signed-style pooler certs.
+  ssl: config.db.connectionString ? { rejectUnauthorized: false } : false,
+  max: 20, // max simultaneous clients
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 5000,
 });
